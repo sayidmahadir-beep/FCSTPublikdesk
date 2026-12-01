@@ -2148,7 +2148,7 @@ def render():
         scrolling=False
     )
 
-    # Navigasi utama berbentuk kartu: 5 kartu per baris, bukan st.tabs().
+    # Navigasi utama berbentuk kartu: 6 kartu per baris, bukan st.tabs().
     # Dengan demikian semua menu terlihat sekaligus tanpa panah/geser horizontal.
     MENU_UTAMA = [
         ("harian", "☀️", "Prakiraan\nHarian"),
@@ -2169,36 +2169,38 @@ def render():
 
     st.markdown("""
     <style>
-    div.stButton > button {
-        width:100%; min-height:88px; white-space:pre-line;
-        border:1px solid #cbdde9; border-radius:16px;
+    /* Ukuran ringkas khusus kartu navigasi; tombol pada formulir tidak ikut berubah. */
+    div[class*="st-key-kartu_menu_"] button {
+        width:100%; min-height:58px; height:58px; white-space:pre-line;
+        padding:7px 6px !important;
+        border:1px solid #cbdde9; border-radius:12px;
         background:linear-gradient(145deg,#ffffff 0%,#eef8ff 58%,#effaf3 100%);
-        color:#12324a; font-weight:700; font-size:14px;
-        box-shadow:0 4px 12px rgba(16,55,80,.08);
+        color:#12324a; font-weight:700; font-size:12px;
+        line-height:1.2;
+        box-shadow:0 2px 8px rgba(16,55,80,.06);
         transition:all .18s ease;
     }
-    div.stButton > button:hover {
+    div[class*="st-key-kartu_menu_"] button:hover {
         border-color:#16a34a; color:#075985;
-        box-shadow:0 7px 18px rgba(8,127,202,.16);
-        transform:translateY(-2px);
+        box-shadow:0 5px 12px rgba(8,127,202,.13);
+        transform:translateY(-1px);
     }
-    div.stButton > button[kind=primary] {
+    div[class*="st-key-kartu_menu_"] button[kind=primary] {
         background:linear-gradient(135deg,#087fca 0%,#16a34a 100%);
         color:#ffffff; border:2px solid #ffffff;
-        box-shadow:0 6px 18px rgba(8,127,202,.22);
+        box-shadow:0 4px 12px rgba(8,127,202,.18);
     }
-    @media (max-width: 900px) { div.stButton > button {min-height:76px;font-size:12px;} }
+    @media (max-width: 900px) {
+        div[class*="st-key-kartu_menu_"] button {min-height:54px;height:54px;font-size:11px;}
+    }
     </style>
     """, unsafe_allow_html=True)
 
-    for start in range(0, len(MENU_UTAMA), 5):
-        kelompok_menu = MENU_UTAMA[start:start + 5]
-        kolom_menu = st.columns(5, gap="medium")
-        # Kartu menu ditampilkan dalam baris berisi maksimal lima kartu.
-        if len(kelompok_menu) == 1:
-            pasangan_kolom = [(kolom_menu[2], kelompok_menu[0])]
-        else:
-            pasangan_kolom = list(zip(kolom_menu, kelompok_menu))
+    for start in range(0, len(MENU_UTAMA), 6):
+        kelompok_menu = MENU_UTAMA[start:start + 6]
+        kolom_menu = st.columns(6, gap="small")
+        # Kartu menu ditampilkan dalam dua baris, masing-masing maksimal enam kartu.
+        pasangan_kolom = list(zip(kolom_menu, kelompok_menu))
         for kolom, (menu_key, ikon, nama_menu) in pasangan_kolom:
             aktif = st.session_state["menu_utama_aktif"] == menu_key
             with kolom:
@@ -2657,9 +2659,9 @@ def render():
 
     if _menu_aktif == "link_terkait":
         st.markdown("""
-        <div style="padding:20px 22px;border-radius:18px;background:linear-gradient(120deg,#eaf5ff,#effaf3);border:1px solid #cfe4ef;margin-bottom:18px;">
-          <h2 style="margin:0;color:#12324a;">🔗 Link Terkait</h2>
-          <p style="margin:7px 0 0;color:#476477;">Kumpulan tautan pemantauan atmosfer, peringatan dini, informasi maritim, dan iklim.</p>
+        <div style="padding:12px 16px;border-radius:14px;background:linear-gradient(120deg,#eaf5ff,#effaf3);border:1px solid #cfe4ef;margin-bottom:10px;">
+          <h2 style="margin:0;color:#12324a;font-size:22px;">🔗 Link Terkait</h2>
+          <p style="margin:4px 0 0;color:#476477;font-size:12px;">Kumpulan tautan pemantauan atmosfer, peringatan dini, informasi maritim, dan iklim.</p>
         </div>
         """, unsafe_allow_html=True)
 
@@ -2683,10 +2685,9 @@ def render():
                 with col:
                     st.markdown(f"""
                     <a href="{url}" target="_blank" rel="noopener noreferrer" style="display:block;text-decoration:none;color:inherit;">
-                      <div style="height:100%;min-height:116px;padding:17px 18px;margin-bottom:12px;border:1px solid #cbdde9;border-radius:16px;background:linear-gradient(145deg,#ffffff 0%,#f0f8ff 62%,#f0faf3 100%);box-shadow:0 4px 12px rgba(16,55,80,.07);">
-                        <div style="font-size:23px;margin-bottom:7px;">{ikon}</div>
-                        <div style="font-size:15px;font-weight:750;color:#12324a;margin-bottom:6px;">{judul} ↗</div>
-                        <div style="font-size:12px;line-height:1.5;color:#587184;">{deskripsi}</div>
+                      <div style="height:100%;min-height:78px;padding:10px 12px;margin-bottom:8px;border:1px solid #cbdde9;border-radius:12px;background:linear-gradient(145deg,#ffffff 0%,#f0f8ff 62%,#f0faf3 100%);box-shadow:0 2px 8px rgba(16,55,80,.05);">
+                        <div style="font-size:17px;display:inline-block;margin-right:6px;">{ikon}</div><span style="font-size:13px;font-weight:750;color:#12324a;">{judul} ↗</span>
+                        <div style="font-size:11px;line-height:1.35;color:#587184;margin-top:5px;">{deskripsi}</div>
                       </div>
                     </a>
                     """, unsafe_allow_html=True)
