@@ -8,13 +8,9 @@ import re
 import tempfile
 import requests
 import xml.etree.ElementTree as ET
-import matplotlib.pyplot as plt
 from fpdf import FPDF
-import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
-import numpy as np
 import streamlit as st
-from utils.styles import html_block
 
 # =========================================================================
 # DATA CONSTANTS & PRESETS (6 KABUPATEN/KOTA GORONTALO)
@@ -152,7 +148,7 @@ def muat_background(bg_filename, width, height, custom_bg_bytes=None):
         except Exception:
             pass
 
-    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    base_dir = os.path.dirname(os.path.abspath(__file__))
     bg_candidates = [
         bg_filename,
         os.path.join(base_dir, bg_filename),
@@ -196,6 +192,15 @@ def gambar_ikon_lembap(draw, x, y):
 def gambar_ikon_angin(draw, x, y):
     draw.line([(x, y + 10), (x + 25, y + 10)], fill="#0f172a", width=3)
     draw.line([(x + 5, y + 20), (x + 20, y + 20)], fill="#0f172a", width=3)
+
+def tampilkan_preview_pdf(pdf_bytes, height=620):
+    """Menampilkan preview PDF secara aman di berbagai versi Streamlit."""
+    try:
+        st.pdf(pdf_bytes, height=height)
+    except Exception:
+        b64_pdf = base64.b64encode(pdf_bytes).decode("utf-8")
+        pdf_display = f'<iframe src="data:application/pdf;base64,{b64_pdf}" width="100%" height="{height}" type="application/pdf" style="border:none;border-radius:10px;"></iframe>'
+        st.markdown(pdf_display, unsafe_allow_html=True)
 
 # =========================================================================
 # 🖼️ GENERATOR INFOGRAFIS MEDSOS & FLYER
@@ -514,7 +519,7 @@ def fetch_bmkg_cap_rss():
     try:
         res = requests.get(URL_RSS_CAP_NOWCAST, timeout=10)
         if res.status_code == 200:
-            root = ET.string(res.content)
+            root = ET.fromstring(res.content)
             items = []
             for item in root.findall('./channel/item'):
                 title = item.find('title').text if item.find('title') is not None else "Tanpa Judul"
@@ -583,7 +588,6 @@ def ekstrak_cuaca_bmkg_harian(api_json, target_date):
         if ldt.startswith(target_str):
             slot_hari.append(s)
 
-    # Jika tanggal tidak ditemukan persis (misal H+3 ke atas), fallback ke hari tersedia terdekat
     if not slot_hari:
         idx_fallback = min(max((target_date - datetime.date.today()).days, 0), len(cuaca_blocks) - 1)
         if idx_fallback >= 0 and isinstance(cuaca_blocks[idx_fallback], list):
@@ -602,7 +606,6 @@ def ekstrak_cuaca_bmkg_harian(api_json, target_date):
             if jam_awal <= jam <= jam_akhir:
                 kandidat.append(s.get("weather_desc", default_val))
         if kandidat:
-            # Prioritaskan kondisi paling signifikan (hujan > berawan > cerah)
             prioritas = ["Hujan Petir", "Hujan Lebat", "Hujan Sedang", "Hujan Ringan", "Berawan Tebal", "Berawan", "Cerah Berawan", "Cerah"]
             for p in prioritas:
                 for k in kandidat:
@@ -977,7 +980,6 @@ def cetak_pdf_press_release(nomor_surat, judul_rilis, tgl_mulai, tgl_selesai, wi
 def _render_tab_cuaca_harian_esok(mode_key, default_date, judul_section, sub_section, judul_flyer_default, bg_default_file):
     col_form, col_preview = st.columns([1.02, 0.98], gap="large")
 
-    # Inisialisasi state awal dari API BMKG (jika belum ada)
     state_prefix = f"{mode_key}_data"
     if state_prefix not in st.session_state:
         st.session_state[state_prefix] = {
@@ -1044,7 +1046,6 @@ def _render_tab_cuaca_harian_esok(mode_key, default_date, judul_section, sub_sec
                             else:
                                 st.warning("Data API kosong untuk tanggal tersebut, silakan isi manual.")
 
-        # Upload Background Custom (Event / Tema Khusus)
         bg_upload = st.file_uploader(
             "🖼️ Upload Background Custom (Opsional - PNG/JPG 1080x1080)",
             type=["png", "jpg", "jpeg"],
@@ -1159,7 +1160,7 @@ def _render_tab_cuaca_harian_esok(mode_key, default_date, judul_section, sub_sec
             )
 
         with st.expander("📄 Lihat Preview PDF Resmi", expanded=False):
-            st.pdf(pdf_bytes, height=620)
+            tampilkan_preview_pdf(pdf_bytes, height=620)
 
 
 # =========================================================================
@@ -1208,7 +1209,6 @@ def _render_tab_cuaca_khusus_atau_event(mode_prefix, is_event_tahunan=False):
         with rc2:
             st.button("🧹 Reset", key=f"{mode_prefix}_reset_btn", on_click=_reset_form, use_container_width=True)
 
-        # Jika tab Event Tahunan, sediakan preset agenda tahunan Gorontalo
         if is_event_tahunan:
             preset_ev = st.selectbox(
                 "📌 Pilih Template Event Tahunan:",
@@ -1230,7 +1230,6 @@ def _render_tab_cuaca_khusus_atau_event(mode_prefix, is_event_tahunan=False):
             key=f"{mode_prefix}_judul_event"
         )
 
-        # Upload Background Custom sesuai perubahan event
         bg_event_up = st.file_uploader(
             "🖼️ Upload Background Event / Khusus (Opsional - PNG/JPG 1080x1080)",
             type=["png", "jpg", "jpeg"],
@@ -1278,7 +1277,6 @@ def _render_tab_cuaca_khusus_atau_event(mode_prefix, is_event_tahunan=False):
             for i in range(max_days_ck)
         ]
 
-        # Tombol Global Auto-Fill Semua Lokasi dari API BMKG
         if st.button("🌐 Auto-Isi Semua Lokasi dari API BMKG", key=f"{mode_prefix}_autofill_all", use_container_width=True, type="primary"):
             with st.spinner("Menarik data prakiraan BMKG untuk semua lokasi..."):
                 berhasil = 0
@@ -1442,18 +1440,36 @@ def _render_tab_cuaca_khusus_atau_event(mode_prefix, is_event_tahunan=False):
                 )
 
         with st.expander("📄 Lihat Live Preview PDF Tabular", expanded=False):
-            st.pdf(pdf_ck_bytes, height=680)
+            tampilkan_preview_pdf(pdf_ck_bytes, height=680)
+
+
+# =========================================================================
+# OPTIONAL SUB-MODULES (AMAN JIKA BELUM DIUPLOAD KE GITHUB)
+# =========================================================================
+try:
+    from respon_cepat import render_respon_cepat
+except ImportError:
+    def render_respon_cepat():
+        st.info("ℹ️ Modul **Respon Cepat** (`respon_cepat.py`) belum diunggah ke repositori GitHub.")
+
+try:
+    from analisa_lengkap import render_analisa_lengkap
+except ImportError:
+    def render_analisa_lengkap():
+        st.info("ℹ️ Modul **Analisa Lengkap** (`analisa_lengkap.py`) belum diunggah ke repositori GitHub.")
+
+try:
+    from hotspot import render_hotspot
+except ImportError:
+    def render_hotspot():
+        st.info("ℹ️ Modul **Hotspot** (`hotspot.py`) belum diunggah ke repositori GitHub.")
 
 
 # =========================================================================
 # MAIN RENDER FUNCTION METEOROLOGI PUBLIK
 # =========================================================================
-from respon_cepat import render_respon_cepat
-from analisa_lengkap import render_analisa_lengkap
-from hotspot import render_hotspot
-
 def apply_public_dashboard_css():
-    """UI shell khusus halaman Meteorologi Publik; tidak mengubah backend."""
+    """UI shell khusus halaman Meteorologi Publik."""
     st.markdown(
         """
         <style>
@@ -1966,7 +1982,7 @@ def render():
                 )
 
             with st.expander("📄 Lihat Preview PDF Resmi", expanded=False):
-                st.pdf(pdf_3h_complete, height=680)
+                tampilkan_preview_pdf(pdf_3h_complete, height=680)
 
     # ------------------------------------------------------------------
     # TAB 6: PROSPEK MINGGUAN
@@ -2025,7 +2041,7 @@ def render():
                 st.download_button("📄 Cetak PDF Resmi", pdf_m_bytes, file_name=f"Prospek_Mingguan_{tgl_m1}.pdf", mime="application/pdf", use_container_width=True)
 
             with st.expander("📄 Lihat Live Preview PDF Dokumen Resmi Mingguan", expanded=True):
-                st.pdf(pdf_m_bytes, height=620)
+                tampilkan_preview_pdf(pdf_m_bytes, height=620)
 
     # ------------------------------------------------------------------
     # TAB 7: PRESS RELEASE
@@ -2065,7 +2081,7 @@ def render():
         with c_pr2:
             st.markdown("<div style='background:#0788c9;color:white;padding:9px 16px;border-radius:22px;display:inline-block;font-weight:800;margin-bottom:12px;'>📄 Preview & Live PDF Press Release</div>", unsafe_allow_html=True)
             st.download_button("📄 Unduh PDF Press Release Resmi", pdf_pr_bytes, file_name=f"Press_Release_BMKG_{tgl_start_pr}.pdf", mime="application/pdf", use_container_width=True)
-            st.pdf(pdf_pr_bytes, height=620)
+            tampilkan_preview_pdf(pdf_pr_bytes, height=620)
 
     # ------------------------------------------------------------------
     # TAB 8: CAP ALERT NOWCAST BMKG
