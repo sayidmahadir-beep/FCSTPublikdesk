@@ -430,28 +430,30 @@ def tempel_ikon_param_3d(target_rgba_img, x, y, jenis, size=40):
     target_rgba_img.alpha_composite(icon_img, (int(x), int(y)))
 
 def tampilkan_preview_pdf(pdf_bytes, height=620):
-    """Preview PDF: gunakan komponen Streamlit, lalu render halaman sebagai gambar."""
-    try:
-        st.pdf(pdf_bytes, height=height)
-        return
-    except Exception:
-        pass
-
-    # Fallback tidak memakai iframe/data URI karena dapat diblokir Chrome.
+    """Tampilkan preview PDF sebagai gambar agar tidak bergantung pada PDF viewer Chrome."""
     try:
         import fitz  # PyMuPDF
         doc = fitz.open(stream=pdf_bytes, filetype="pdf")
         if len(doc) == 0:
             raise ValueError("Dokumen PDF kosong.")
         for page_no, page in enumerate(doc, start=1):
-            pix = page.get_pixmap(matrix=fitz.Matrix(1.35, 1.35), alpha=False)
-            st.image(pix.tobytes("png"), caption=f"Preview PDF • Halaman {page_no}", use_container_width=True)
+            pix = page.get_pixmap(matrix=fitz.Matrix(1.45, 1.45), alpha=False)
+            st.image(
+                pix.tobytes("png"),
+                caption=f"Preview PDF • Halaman {page_no}",
+                use_container_width=True,
+            )
         doc.close()
-    except Exception:
+    except ImportError:
         st.warning(
-            "Preview PDF belum dapat ditampilkan pada browser ini. "
-            "Silakan gunakan tombol Unduh PDF. Untuk preview tertanam, "
-            "pasang dependensi `streamlit[pdf]` atau `pymupdf` pada requirements.txt."
+            "Preview PDF berbasis gambar memerlukan PyMuPDF. "
+            "Tambahkan `pymupdf` ke requirements.txt. "
+            "PDF tetap dapat diunduh melalui tombol Unduh."
+        )
+    except Exception as exc:
+        st.warning(
+            f"Preview PDF tidak dapat dirender: {exc}. "
+            "Silakan gunakan tombol Unduh PDF."
         )
 
 # =========================================================================
@@ -557,11 +559,11 @@ def buat_infografis_medsos(
     return img_byte_arr.getvalue()
 
 
-@st.cache_data
 def buat_infografis_tabel_peringatan(
     periode_str, list_waspada, list_siaga, list_awas, list_angin, forecaster,
     bg_candidates=BG_CANDIDATES_3HARIAN
 ):
+    """Buat flyer 3 harian tanpa cache agar perubahan background GitHub langsung terbaca."""
     img_w, img_h = 1080, 1080
     base_image = muat_background(bg_candidates, img_w, img_h, custom_bg_bytes=None)
     overlay = Image.new("RGBA", (img_w, img_h), (0, 0, 0, 0))
@@ -1300,26 +1302,27 @@ def _render_tab_cuaca_harian_esok(
                             else:
                                 st.warning("Data API kosong untuk tanggal tersebut, silakan isi manual.")
 
-        # Upload Background hanya ditampilkan jika allow_bg_upload=True (Prakiraan Harian)
-        detected_bg = cari_file_background_github(bg_candidates)
+        # Mode manual (Esok Hari) tidak mengambil background dari GitHub.
+        # Mode otomatis (Harian) selalu mencari background dari GitHub.
+        detected_bg = None if allow_bg_upload else cari_file_background_github(bg_candidates)
         custom_bg_bytes = None
         if allow_bg_upload:
             bg_upload = st.file_uploader(
-                "🖼️ Upload Background Custom (Opsional - PNG/JPG 1080x1080)",
+                "🖼️ Upload Background Flyer Esok Hari (PNG/JPG)",
                 type=["png", "jpg", "jpeg"],
                 key=f"{mode_key}_bg_upload",
-                help=f"Kosongkan untuk memakai background bawaan dari GitHub ({detected_bg or bg_candidates[0]})."
+                help="Background untuk flyer Esok Hari diunggah manual. Jika tidak diunggah, sistem memakai latar polos."
             )
             custom_bg_bytes = bg_upload.getvalue() if bg_upload else None
             if custom_bg_bytes:
-                st.success("✅ Menggunakan background custom hasil upload manual.")
-            elif detected_bg:
-                st.caption(f"📂 Background GitHub aktif: `{os.path.basename(detected_bg)}`")
+                st.success("✅ Menggunakan background hasil upload manual.")
+            else:
+                st.info("Unggah background secara manual untuk flyer Esok Hari.")
         else:
             if detected_bg:
                 st.caption(f"📂 Background otomatis dari GitHub: `{os.path.basename(detected_bg)}`")
             else:
-                st.caption(f"ℹ️ Mencari file background di GitHub: `{bg_candidates[0]}`")
+                st.warning("Background belum ditemukan. Periksa konfigurasi GitHub dan nama file background.")
 
         judul_infografis = st.text_input(
             "🏷️ Judul Header Flyer:",
@@ -1749,6 +1752,7 @@ def _load_optional_renderer(module_name, function_name):
         os.path.join(base_dir, f"{module_name}.py"),
         os.path.join(base_dir, "modules", f"{module_name}.py"),
         os.path.join(base_dir, "pages", f"{module_name}.py"),
+        os.path.join(base_dir, "pages", "meteorologi_publik", f"{module_name}.py"),
         os.path.join(base_dir, "src", f"{module_name}.py"),
     ]
     for path in candidates:
@@ -2119,7 +2123,7 @@ def render():
             sub_section="Tarik data otomatis dari API BMKG atau input manual • Background dari GitHub / Upload Custom.",
             judul_flyer_default="PRAKIRAAN CUACA HARIAN PROVINSI GORONTALO",
             bg_candidates=BG_CANDIDATES_HARIAN,
-            allow_bg_upload=True
+            allow_bg_upload=False
         )
 
     # ------------------------------------------------------------------
@@ -2132,7 +2136,7 @@ def render():
             judul_section="🌤️ Input Prakiraan Cuaca Esok Hari",
             sub_section="Prakiraan cuaca hari esok (H+1) via API BMKG atau manual • Background diunggah manual.",
             judul_flyer_default="PRAKIRAAN CUACA ESOK HARI PROVINSI GORONTALO",
-            bg_candidates=BG_CANDIDATES_ESOK,
+            bg_candidates=(),
             allow_bg_upload=True
         )
 
