@@ -6,6 +6,8 @@ import sqlite3
 import textwrap
 import re
 import tempfile
+import sys
+import importlib.util
 import requests
 import xml.etree.ElementTree as ET
 from fpdf import FPDF
@@ -149,22 +151,56 @@ def muat_font(font_name, size, fallback_path):
         except Exception:
             return ImageFont.load_default()
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def _unduh_background_github(raw_base_url, filename):
+    """Unduh background dari GitHub raw; raw_base_url diisi melalui env/secrets."""
+    try:
+        url = f"{raw_base_url.rstrip('/')}/{filename.lstrip('/')}"
+        response = requests.get(url, timeout=12)
+        response.raise_for_status()
+        Image.open(io.BytesIO(response.content)).verify()
+        return response.content
+    except Exception:
+        return None
+
+
 def cari_file_background_github(bg_candidates):
-    """Mencari file gambar background di repositori GitHub (root / folder kerja / folder modul)."""
+    """Cari background lokal; jika tidak ada, unduh dari GitHub Raw yang dikonfigurasi."""
     if isinstance(bg_candidates, str):
         bg_candidates = (bg_candidates,)
 
     base_dir = os.path.dirname(os.path.abspath(__file__))
     parent_dir = os.path.dirname(base_dir)
-    search_dirs = [os.getcwd(), base_dir, parent_dir, os.path.join(os.getcwd(), "assets"), os.path.join(os.getcwd(), "images")]
+    search_dirs = [
+        os.getcwd(), base_dir, parent_dir,
+        os.path.join(os.getcwd(), "assets"), os.path.join(os.getcwd(), "images"),
+        os.path.join(base_dir, "assets"), os.path.join(base_dir, "images")
+    ]
 
     for fname in bg_candidates:
-        if os.path.exists(fname):
-            return fname
-        for d in search_dirs:
-            full_path = os.path.join(d, fname)
-            if os.path.exists(full_path):
+        for directory in search_dirs:
+            full_path = os.path.join(directory, fname)
+            if os.path.isfile(full_path):
                 return full_path
+
+    # Contoh konfigurasi: https://raw.githubusercontent.com/OWNER/REPO/BRANCH
+    raw_base = os.getenv("BMKG_GITHUB_RAW_BASE", "").strip()
+    if not raw_base:
+        try:
+            raw_base = str(st.secrets.get("BMKG_GITHUB_RAW_BASE", "")).strip()
+        except Exception:
+            raw_base = ""
+
+    if raw_base:
+        for fname in bg_candidates:
+            content = _unduh_background_github(raw_base, fname)
+            if content:
+                cache_dir = os.path.join(tempfile.gettempdir(), "bmkg_gorontalo_assets")
+                os.makedirs(cache_dir, exist_ok=True)
+                target = os.path.join(cache_dir, os.path.basename(fname))
+                with open(target, "wb") as f:
+                    f.write(content)
+                return target
     return None
 
 def muat_background(bg_candidates, width, height, custom_bg_bytes=None):
@@ -394,13 +430,29 @@ def tempel_ikon_param_3d(target_rgba_img, x, y, jenis, size=40):
     target_rgba_img.alpha_composite(icon_img, (int(x), int(y)))
 
 def tampilkan_preview_pdf(pdf_bytes, height=620):
-    """Menampilkan preview PDF secara aman di berbagai versi Streamlit."""
+    """Preview PDF: gunakan komponen Streamlit, lalu render halaman sebagai gambar."""
     try:
         st.pdf(pdf_bytes, height=height)
+        return
     except Exception:
-        b64_pdf = base64.b64encode(pdf_bytes).decode("utf-8")
-        pdf_display = f'<iframe src="data:application/pdf;base64,{b64_pdf}" width="100%" height="{height}" type="application/pdf" style="border:none;border-radius:10px;"></iframe>'
-        st.markdown(pdf_display, unsafe_allow_html=True)
+        pass
+
+    # Fallback tidak memakai iframe/data URI karena dapat diblokir Chrome.
+    try:
+        import fitz  # PyMuPDF
+        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        if len(doc) == 0:
+            raise ValueError("Dokumen PDF kosong.")
+        for page_no, page in enumerate(doc, start=1):
+            pix = page.get_pixmap(matrix=fitz.Matrix(1.35, 1.35), alpha=False)
+            st.image(pix.tobytes("png"), caption=f"Preview PDF • Halaman {page_no}", use_container_width=True)
+        doc.close()
+    except Exception:
+        st.warning(
+            "Preview PDF belum dapat ditampilkan pada browser ini. "
+            "Silakan gunakan tombol Unduh PDF. Untuk preview tertanam, "
+            "pasang dependensi `streamlit[pdf]` atau `pymupdf` pada requirements.txt."
+        )
 
 # =========================================================================
 # 🖼️ GENERATOR INFOGRAFIS MEDSOS & FLYER (DENGAN IKON 3D)
@@ -451,7 +503,7 @@ def buat_infografis_medsos(
     for label_waktu, kond_str in waktu_data:
         draw.rounded_rectangle([50, row_curr_y, 210, row_curr_y + 115], radius=15, fill="#0284c7")
         draw.text((130, row_curr_y + 57), label_waktu, font=font_time_pill, fill="#ffffff", anchor="mm")
-        draw.rounded_rectangle([225, row_curr_y, 540, row_curr_y + 115], radius=15, fill=(255, 255, 255, 242), outline="#cbd5e1", width=2)
+        draw.rounded_rectangle([225, row_curr_y, 540, row_curr_y + 115], radius=15, fill=(255, 255, 255, 217), outline="#cbd5e1", width=2)
         draw.ellipse([236, row_curr_y + 21, 310, row_curr_y + 95], fill="#e0f2fe", outline="#38bdf8", width=2)
 
         # Tempel Ikon Cuaca 3D
@@ -464,17 +516,17 @@ def buat_infografis_medsos(
             txt_y += 24
         row_curr_y += 135
 
-    draw.rounded_rectangle([560, card_y + 10, 1030, card_y + 175], radius=15, fill=(255, 255, 255, 242), outline="#0284c7", width=2)
+    draw.rounded_rectangle([560, card_y + 10, 1030, card_y + 175], radius=15, fill=(255, 255, 255, 217), outline="#0284c7", width=2)
     tempel_ikon_param_3d(overlay, 580, card_y + 20, "suhu", size=40)
     draw.text((628, card_y + 30), "SUHU UDARA", font=font_param_lbl, fill="#0284c7")
     draw.text((628, card_y + 80), suhu, font=font_param_val, fill="#0f172a")
 
-    draw.rounded_rectangle([560, card_y + 190, 1030, card_y + 355], radius=15, fill=(255, 255, 255, 242), outline="#0284c7", width=2)
+    draw.rounded_rectangle([560, card_y + 190, 1030, card_y + 355], radius=15, fill=(255, 255, 255, 217), outline="#0284c7", width=2)
     tempel_ikon_param_3d(overlay, 580, card_y + 200, "lembab", size=40)
     draw.text((628, card_y + 210), "KELEMBABAN UDARA", font=font_param_lbl, fill="#0284c7")
     draw.text((628, card_y + 260), lembab, font=font_param_val, fill="#0f172a")
 
-    draw.rounded_rectangle([560, card_y + 370, 1030, card_y + 535], radius=15, fill=(255, 255, 255, 242), outline="#0284c7", width=2)
+    draw.rounded_rectangle([560, card_y + 370, 1030, card_y + 535], radius=15, fill=(255, 255, 255, 217), outline="#0284c7", width=2)
     tempel_ikon_param_3d(overlay, 580, card_y + 380, "angin", size=40)
     draw.text((628, card_y + 390), "ARAH & KECEPATAN ANGIN", font=font_param_lbl, fill="#0284c7")
     wrapped_angin = textwrap.wrap(angin, width=22)
@@ -668,7 +720,7 @@ def buat_infografis_cuaca_khusus_multi_page(
             harian_list = loc["harian"]
             header_color = colors_header[loc_idx % len(colors_header)]
 
-            draw.rounded_rectangle([50, curr_y, 1030, curr_y + card_height], radius=12, fill=(255, 255, 255, 235), outline="#cbd5e1", width=2)
+            draw.rounded_rectangle([50, curr_y, 1030, curr_y + card_height], radius=12, fill=(255, 255, 255, 217), outline="#cbd5e1", width=2)
             draw.rounded_rectangle([50, curr_y, 1030, curr_y + 44], radius=10, fill=header_color)
             draw.ellipse([68, curr_y + 14, 82, curr_y + 28], fill="#ffffff", outline="#ffffff")
             draw.ellipse([72, curr_y + 18, 78, curr_y + 24], fill=header_color)
@@ -1684,11 +1736,48 @@ except ImportError:
     def render_analisa_lengkap():
         st.info("ℹ️ Modul **Analisa Lengkap** (`analisa_lengkap.py`) belum diunggah ke repositori GitHub.")
 
-try:
-    from hotspot import render_hotspot
-except ImportError:
+def _load_optional_renderer(module_name, function_name):
+    """Muat modul opsional dari root atau subfolder umum deployment."""
+    try:
+        module = __import__(module_name, fromlist=[function_name])
+        return getattr(module, function_name)
+    except Exception:
+        pass
+
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.join(base_dir, f"{module_name}.py"),
+        os.path.join(base_dir, "modules", f"{module_name}.py"),
+        os.path.join(base_dir, "pages", f"{module_name}.py"),
+        os.path.join(base_dir, "src", f"{module_name}.py"),
+    ]
+    for path in candidates:
+        if os.path.isfile(path):
+            try:
+                spec = importlib.util.spec_from_file_location(module_name, path)
+                module = importlib.util.module_from_spec(spec)
+                sys.modules[module_name] = module
+                spec.loader.exec_module(module)
+                return getattr(module, function_name)
+            except Exception as exc:
+                st.warning(f"Modul `{module_name}.py` ditemukan tetapi gagal dimuat: {exc}")
+                return None
+    return None
+
+
+render_respon_cepat = _load_optional_renderer("respon_cepat", "render_respon_cepat")
+render_analisa_lengkap = _load_optional_renderer("analisa_lengkap", "render_analisa_lengkap")
+render_hotspot = _load_optional_renderer("hotspot", "render_hotspot")
+
+if render_respon_cepat is None:
+    def render_respon_cepat():
+        st.info("Modul `respon_cepat.py` belum ditemukan pada root, modules/, pages/, atau src/.")
+if render_analisa_lengkap is None:
+    def render_analisa_lengkap():
+        st.info("Modul `analisa_lengkap.py` belum ditemukan pada root, modules/, pages/, atau src/.")
+if render_hotspot is None:
     def render_hotspot():
-        st.info("ℹ️ Modul **Hotspot** (`hotspot.py`) belum diunggah ke repositori GitHub.")
+        st.info("Modul `hotspot.py` belum ditemukan pada root, modules/, pages/, atau src/. Pastikan file ikut di-commit dan berada pada salah satu folder tersebut.")
 
 
 # =========================================================================
@@ -1961,6 +2050,38 @@ def render():
     </div>
     """, unsafe_allow_html=True)
 
+    # Jam real-time UTC dan WITA pada header (diperbarui setiap detik di browser).
+    st.components.v1.html(
+        """
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin:-6px 2px 14px;">
+          <span style="background:#0b315d;color:white;border:1px solid #38bdf8;border-radius:10px;padding:7px 12px;font-weight:700;">
+            UTC <span id="bmkg-utc-clock">--:--:--</span>
+          </span>
+          <span style="background:#087fca;color:white;border:1px solid #fbbf24;border-radius:10px;padding:7px 12px;font-weight:700;">
+            WITA <span id="bmkg-wita-clock">--:--:--</span>
+          </span>
+        </div>
+        <script>
+        (function(){
+          const utc=document.getElementById('bmkg-utc-clock');
+          const wita=document.getElementById('bmkg-wita-clock');
+          function tick(){
+            const now=new Date();
+            if(utc) utc.textContent=new Intl.DateTimeFormat('id-ID',{
+              timeZone:'UTC',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false
+            }).format(now);
+            if(wita) wita.textContent=new Intl.DateTimeFormat('id-ID',{
+              timeZone:'Asia/Makassar',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false
+            }).format(now);
+          }
+          tick(); setInterval(tick,1000);
+        })();
+        </script>
+        """,
+        height=52,
+        scrolling=False
+    )
+
     (
         tab_harian,
         tab_esok,
@@ -2009,10 +2130,10 @@ def render():
             mode_key="esok",
             default_date=datetime.date.today() + datetime.timedelta(days=1),
             judul_section="🌤️ Input Prakiraan Cuaca Esok Hari",
-            sub_section="Prakiraan cuaca hari esok (H+1) via API BMKG atau manual • Background otomatis dari GitHub.",
+            sub_section="Prakiraan cuaca hari esok (H+1) via API BMKG atau manual • Background diunggah manual.",
             judul_flyer_default="PRAKIRAAN CUACA ESOK HARI PROVINSI GORONTALO",
             bg_candidates=BG_CANDIDATES_ESOK,
-            allow_bg_upload=False
+            allow_bg_upload=True
         )
 
     # ------------------------------------------------------------------
