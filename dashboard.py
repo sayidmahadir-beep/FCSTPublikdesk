@@ -2148,36 +2148,78 @@ def render():
         scrolling=False
     )
 
-    (
-        tab_harian,
-        tab_esok,
-        tab_khusus,
-        tab_event,
-        tab_3h,
-        tab_mingguan,
-        tab_pr,
-        tab_cap,
-        tab_respon,
-        tab_analisa,
-        tab_hotspot
-    ) = st.tabs([
-        "☀️ Prakiraan Harian",
-        "🌤️ Prakiraan Esok Hari",
-        "🏛️ Cuaca Khusus Resmi",
-        "🎉 Cuaca Event Tahunan",
-        "📅 Prospek 3 Harian",
-        "📆 Prospek Mingguan",
-        "📰 Press Release",
-        "⚠️ CAP Alert BMKG",
-        "🚨 Respon Cepat",
-        "📊 Analisa Lengkap",
-        "🔥 Hotspot"
-    ])
+    # Navigasi utama berbentuk kartu: 5 kartu per baris, bukan st.tabs().
+    # Dengan demikian semua menu terlihat sekaligus tanpa panah/geser horizontal.
+    MENU_UTAMA = [
+        ("harian", "☀️", "Prakiraan\nHarian"),
+        ("esok", "🌤️", "Prakiraan\nEsok Hari"),
+        ("khusus", "🏛️", "Cuaca Khusus\nResmi"),
+        ("event", "🎉", "Cuaca Event\nTahunan"),
+        ("3h", "📅", "Prospek\n3 Harian"),
+        ("mingguan", "📆", "Prospek\nMingguan"),
+        ("pr", "📰", "Press\nRelease"),
+        ("cap", "⚠️", "CAP Alert\nBMKG"),
+        ("respon", "🚨", "Respon\nCepat"),
+        ("analisa", "📊", "Analisa\nLengkap"),
+        ("hotspot", "🔥", "Hotspot"),
+        ("link_terkait", "🔗", "Link Terkait"),
+    ]
+    if "menu_utama_aktif" not in st.session_state:
+        st.session_state["menu_utama_aktif"] = "harian"
+
+    st.markdown("""
+    <style>
+    div.stButton > button {
+        width:100%; min-height:88px; white-space:pre-line;
+        border:1px solid #cbdde9; border-radius:16px;
+        background:linear-gradient(145deg,#ffffff 0%,#eef8ff 58%,#effaf3 100%);
+        color:#12324a; font-weight:700; font-size:14px;
+        box-shadow:0 4px 12px rgba(16,55,80,.08);
+        transition:all .18s ease;
+    }
+    div.stButton > button:hover {
+        border-color:#16a34a; color:#075985;
+        box-shadow:0 7px 18px rgba(8,127,202,.16);
+        transform:translateY(-2px);
+    }
+    div.stButton > button[kind=primary] {
+        background:linear-gradient(135deg,#087fca 0%,#16a34a 100%);
+        color:#ffffff; border:2px solid #ffffff;
+        box-shadow:0 6px 18px rgba(8,127,202,.22);
+    }
+    @media (max-width: 900px) { div.stButton > button {min-height:76px;font-size:12px;} }
+    </style>
+    """, unsafe_allow_html=True)
+
+    for start in range(0, len(MENU_UTAMA), 5):
+        kelompok_menu = MENU_UTAMA[start:start + 5]
+        kolom_menu = st.columns(5, gap="medium")
+        # Kartu menu ditampilkan dalam baris berisi maksimal lima kartu.
+        if len(kelompok_menu) == 1:
+            pasangan_kolom = [(kolom_menu[2], kelompok_menu[0])]
+        else:
+            pasangan_kolom = list(zip(kolom_menu, kelompok_menu))
+        for kolom, (menu_key, ikon, nama_menu) in pasangan_kolom:
+            aktif = st.session_state["menu_utama_aktif"] == menu_key
+            with kolom:
+                if st.button(
+                    f"{ikon}\n{nama_menu}",
+                    key=f"kartu_menu_{menu_key}",
+                    type="primary" if aktif else "secondary",
+                    use_container_width=True
+                ):
+                    st.session_state["menu_utama_aktif"] = menu_key
+                    st.rerun()
+
+    st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+
+    # Hanya bagian dari menu yang dipilih yang dijalankan.
+    _menu_aktif = st.session_state["menu_utama_aktif"]
 
     # ------------------------------------------------------------------
     # TAB 1: PRAKIRAAN CUACA HARIAN (BG GITHUB + OPSI UPLOAD MANUAL)
     # ------------------------------------------------------------------
-    with tab_harian:
+    if _menu_aktif == "harian":
         _render_tab_cuaca_harian_esok(
             mode_key="harian",
             default_date=datetime.date.today(),
@@ -2191,7 +2233,7 @@ def render():
     # ------------------------------------------------------------------
     # TAB 2: PRAKIRAAN CUACA ESOK HARI (BG OTOMATIS DARI GITHUB)
     # ------------------------------------------------------------------
-    with tab_esok:
+    if _menu_aktif == "esok":
         _render_tab_cuaca_harian_esok(
             mode_key="esok",
             default_date=datetime.date.today() + datetime.timedelta(days=1),
@@ -2205,19 +2247,19 @@ def render():
     # ------------------------------------------------------------------
     # TAB 3: PRAKIRAAN CUACA KHUSUS RESMI (BG OTOMATIS DARI GITHUB)
     # ------------------------------------------------------------------
-    with tab_khusus:
+    if _menu_aktif == "khusus":
         _render_tab_cuaca_khusus_atau_event(mode_prefix="ck_resmi", is_event_tahunan=False)
 
     # ------------------------------------------------------------------
     # TAB 4: PRAKIRAAN CUACA EVENT TAHUNAN (BG GITHUB + UPLOAD MANUAL)
     # ------------------------------------------------------------------
-    with tab_event:
+    if _menu_aktif == "event":
         _render_tab_cuaca_khusus_atau_event(mode_prefix="ck_event", is_event_tahunan=True)
 
     # ------------------------------------------------------------------
     # TAB 5: PROSPEK 3 HARIAN (BG OTOMATIS DARI GITHUB)
     # ------------------------------------------------------------------
-    with tab_3h:
+    if _menu_aktif == "3h":
         LEVEL_3H = [
             "WASPADA (hujan sedang - lebat)",
             "SIAGA (hujan lebat - sangat lebat)",
@@ -2473,7 +2515,7 @@ def render():
     # ------------------------------------------------------------------
     # TAB 6: PROSPEK MINGGUAN
     # ------------------------------------------------------------------
-    with tab_mingguan:
+    if _menu_aktif == "mingguan":
         st.markdown("<div style='background:#0788c9;color:white;padding:9px 16px;border-radius:22px;display:inline-block;font-weight:800;margin-bottom:12px;'>📆 Input Prospek Mingguan (7 Hari)</div>", unsafe_allow_html=True)
 
         def reset_mingguan():
@@ -2532,7 +2574,7 @@ def render():
     # ------------------------------------------------------------------
     # TAB 7: PRESS RELEASE
     # ------------------------------------------------------------------
-    with tab_pr:
+    if _menu_aktif == "pr":
         st.markdown("<div style='background:#0788c9;color:white;padding:9px 16px;border-radius:22px;display:inline-block;font-weight:800;margin-bottom:12px;'>📰 Form Press Release Cuaca Ekstrem</div>", unsafe_allow_html=True)
 
         preset_pr = {
@@ -2572,7 +2614,7 @@ def render():
     # ------------------------------------------------------------------
     # TAB 8: CAP ALERT NOWCAST BMKG
     # ------------------------------------------------------------------
-    with tab_cap:
+    if _menu_aktif == "cap":
         st.subheader("📢 Peringatan Dini Cuaca BMKG (CAP Alert Nowcast RSS)")
         
         col_r1, col_r2 = st.columns([2.5, 1])
@@ -2604,11 +2646,47 @@ def render():
     # ------------------------------------------------------------------
     # TAB 9-11: MODUL LANJUTAN
     # ------------------------------------------------------------------
-    with tab_respon:
+    if _menu_aktif == "respon":
         render_respon_cepat()
 
-    with tab_analisa:
+    if _menu_aktif == "analisa":
         render_analisa_lengkap()
 
-    with tab_hotspot:
+    if _menu_aktif == "hotspot":
         render_hotspot()
+
+    if _menu_aktif == "link_terkait":
+        st.markdown("""
+        <div style="padding:20px 22px;border-radius:18px;background:linear-gradient(120deg,#eaf5ff,#effaf3);border:1px solid #cfe4ef;margin-bottom:18px;">
+          <h2 style="margin:0;color:#12324a;">🔗 Link Terkait</h2>
+          <p style="margin:7px 0 0;color:#476477;">Kumpulan tautan pemantauan atmosfer, peringatan dini, informasi maritim, dan iklim.</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+        LINK_TERKAIT = [
+            ("🌏", "Monitoring MJO – NCICS", "Pemantauan Madden-Julian Oscillation (MJO).", "https://ncics.org/portfolio/monitor/mjo/"),
+            ("🌧️", "Peringatan Dini Hujan Gorontalo (PDF)", "Dokumen peringatan dini hujan wilayah Gorontalo.", "https://cuaca.bmkg.go.id/data/public/peringdi/df/pdf/peringatan_dini_hujan_gorontalo.pdf"),
+            ("📅", "Peringatan Dini Curah Hujan Harian", "Informasi peringatan dini curah hujan harian BMKG.", "https://www.bmkg.go.id/peringatan-dini/curah-hujan/harian"),
+            ("🌦️", "Peringatan Dini Curah Hujan", "Halaman informasi peringatan dini curah hujan BMKG.", "https://www.bmkg.go.id/peringatan-dini/curah-hujan/"),
+            ("🛰️", "Event DWT BMKG", "Peta pemantauan event DWT BMKG.", "https://publik.bmkg.go.id/event/dwt/#c=0.5709,121.7174&z=8.5&m=darat&o=radar"),
+            ("🌊", "Analisis Maritim BMKG", "Portal analisis meteorologi maritim BMKG.", "https://api-maritim.bmkg.go.id/met/analisis/"),
+            ("🧭", "Tools Maritim BMKG", "Kumpulan perangkat dan tools informasi maritim.", "https://maritim.bmkg.go.id/tools/"),
+            ("🌐", "InaSIAM BMKG", "Portal informasi dan pemantauan iklim/atmosfer InaSIAM.", "https://inasiam.bmkg.go.id/?zoom=4.11&lat=-0.4&lng=113.85"),
+            ("⚠️", "SIGNATURE – Dashboard Meteorologi", "Dashboard pemantauan SIGNATURE BMKG.", "https://signature.bmkg.go.id/aware/dashboard-met/"),
+            ("🌤️", "Informasi Iklim BMKG", "Portal informasi iklim BMKG.", "https://iklim.bmkg.go.id/id/"),
+        ]
+
+        for i in range(0, len(LINK_TERKAIT), 2):
+            cols = st.columns(2, gap="medium")
+            for col, item in zip(cols, LINK_TERKAIT[i:i+2]):
+                ikon, judul, deskripsi, url = item
+                with col:
+                    st.markdown(f"""
+                    <a href="{url}" target="_blank" rel="noopener noreferrer" style="display:block;text-decoration:none;color:inherit;">
+                      <div style="height:100%;min-height:116px;padding:17px 18px;margin-bottom:12px;border:1px solid #cbdde9;border-radius:16px;background:linear-gradient(145deg,#ffffff 0%,#f0f8ff 62%,#f0faf3 100%);box-shadow:0 4px 12px rgba(16,55,80,.07);">
+                        <div style="font-size:23px;margin-bottom:7px;">{ikon}</div>
+                        <div style="font-size:15px;font-weight:750;color:#12324a;margin-bottom:6px;">{judul} ↗</div>
+                        <div style="font-size:12px;line-height:1.5;color:#587184;">{deskripsi}</div>
+                      </div>
+                    </a>
+                    """, unsafe_allow_html=True)
