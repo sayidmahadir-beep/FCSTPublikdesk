@@ -1340,10 +1340,26 @@ def render_analisa_lengkap():
                     st.warning(msg)
         try:
             pdf_bytes = _build_pdf(data)
-            if hasattr(st, "pdf"):
-                st.pdf(pdf_bytes, height=900)
-            else:
-                st.info("Preview PDF membutuhkan versi Streamlit yang mendukung st.pdf.")
+            # Render PDF menjadi gambar halaman agar tidak bergantung pada PDF viewer Chrome
+            # maupun komponen st.pdf / streamlit[pdf].
+            try:
+                import fitz  # PyMuPDF
+                pdf_doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+                if len(pdf_doc) == 0:
+                    raise ValueError("Dokumen PDF kosong.")
+                for page_no, page in enumerate(pdf_doc, start=1):
+                    pix = page.get_pixmap(matrix=fitz.Matrix(1.35, 1.35), alpha=False)
+                    st.image(
+                        pix.tobytes("png"),
+                        caption=f"Preview PDF • Halaman {page_no}",
+                        use_container_width=True,
+                    )
+                pdf_doc.close()
+            except ImportError:
+                st.warning(
+                    "Preview PDF memerlukan PyMuPDF. Tambahkan `pymupdf` "
+                    "ke requirements.txt. Tombol Unduh PDF tetap tersedia."
+                )
             pdf_name = f"Analisa_Cuaca_{event_type.replace(' ','_')}_{event_date.strftime('%Y%m%d')}.pdf"
             docx_name = f"Analisa_Cuaca_{event_type.replace(' ','_')}_{event_date.strftime('%Y%m%d')}.docx"
             st.download_button(
@@ -1367,4 +1383,4 @@ def render_analisa_lengkap():
                 else:
                     st.warning(f"Belum tersimpan ke Google Drive: {msg}")
         except Exception as e:
-            st.error(f"Gagal membuat preview PDF: {e}")
+            st.error(f"Gagal membuat dokumen PDF: {e}")
