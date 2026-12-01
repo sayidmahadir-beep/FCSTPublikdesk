@@ -9,7 +9,7 @@ import tempfile
 import requests
 import xml.etree.ElementTree as ET
 from fpdf import FPDF
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import streamlit as st
 
 # =========================================================================
@@ -45,6 +45,13 @@ KONDISI_CUACA_OPSI = [
     "Udara Kabur", "Kabut",
     "Hujan Ringan", "Hujan Sedang", "Hujan Lebat", "Hujan Petir"
 ]
+
+# Kandidat file background yang tersimpan di repositori GitHub
+BG_CANDIDATES_HARIAN = ("bg_cuaca_harian.png", "bg_harian.png", "bg_cuaca_harian.jpg", "bg_harian.jpg")
+BG_CANDIDATES_ESOK = ("bg_cuaca_esok.png", "bg_esok.png", "bg_cuaca_esok.jpg", "bg_esok.jpg", "bg_cuaca_harian.png", "bg_harian.png")
+BG_CANDIDATES_KHUSUS = ("bg_cuaca_khusus.png", "bg_khusus.png", "bg_cuaca_khusus.jpg", "bg_khusus.jpg")
+BG_CANDIDATES_EVENT = ("bg_cuaca_event.png", "bg_event.png", "bg_cuaca_event.jpg", "bg_event.jpg", "bg_cuaca_khusus.png", "bg_khusus.png")
+BG_CANDIDATES_3HARIAN = ("bg_cuaca_3harian.png", "bg_3harian.png", "bg_cuaca_3harian.jpg", "bg_3harian.jpg")
 
 PRESET_EVENT_TAHUNAN = {
     "Custom / Event Baru": {
@@ -129,8 +136,10 @@ IMG_GEO_10MIN = "https://inderaja.bmkg.go.id/IMAGE/GEOHOTSPOT/H08_GH_Gorontalo.p
 IMG_GEO_24JAM = "https://inderaja.bmkg.go.id/IMAGE/GEOHOTSPOT/H08_GH_Gorontalo_accuh24.png"
 
 # =========================================================================
-# HELPER INFOGRAFIS & DRAWING CANVAS
+# HELPER BACKGROUND GITHUB & FONT
 # =========================================================================
+LANCZOS_RESAMPLE = getattr(Image, "Resampling", Image).LANCZOS
+
 def muat_font(font_name, size, fallback_path):
     try:
         return ImageFont.truetype(font_name, size)
@@ -140,58 +149,249 @@ def muat_font(font_name, size, fallback_path):
         except Exception:
             return ImageFont.load_default()
 
-def muat_background(bg_filename, width, height, custom_bg_bytes=None):
-    """Memuat background dari file upload manual (jika ada), lalu fallback ke file lokal / canvas solid."""
+def cari_file_background_github(bg_candidates):
+    """Mencari file gambar background di repositori GitHub (root / folder kerja / folder modul)."""
+    if isinstance(bg_candidates, str):
+        bg_candidates = (bg_candidates,)
+
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    parent_dir = os.path.dirname(base_dir)
+    search_dirs = [os.getcwd(), base_dir, parent_dir, os.path.join(os.getcwd(), "assets"), os.path.join(os.getcwd(), "images")]
+
+    for fname in bg_candidates:
+        if os.path.exists(fname):
+            return fname
+        for d in search_dirs:
+            full_path = os.path.join(d, fname)
+            if os.path.exists(full_path):
+                return full_path
+    return None
+
+def muat_background(bg_candidates, width, height, custom_bg_bytes=None):
+    """Memuat background dari upload manual (jika diaktifkan & diunggah), lalu otomatis dari GitHub."""
     if custom_bg_bytes:
         try:
-            return Image.open(io.BytesIO(custom_bg_bytes)).convert("RGBA").resize((width, height))
+            return Image.open(io.BytesIO(custom_bg_bytes)).convert("RGBA").resize((width, height), LANCZOS_RESAMPLE)
         except Exception:
             pass
 
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    bg_candidates = [
-        bg_filename,
-        os.path.join(base_dir, bg_filename),
-        os.path.join(os.getcwd(), bg_filename)
-    ]
-    for bg_path in bg_candidates:
-        if os.path.exists(bg_path):
-            try:
-                return Image.open(bg_path).convert("RGBA").resize((width, height))
-            except Exception:
-                pass
+    found_path = cari_file_background_github(bg_candidates)
+    if found_path:
+        try:
+            return Image.open(found_path).convert("RGBA").resize((width, height), LANCZOS_RESAMPLE)
+        except Exception:
+            pass
+
     return Image.new("RGBA", (width, height), (15, 23, 42, 255))
 
-def gambar_ikon_cuaca(draw, x, y, kond_str):
-    k = str(kond_str).lower()
-    if "petir" in k:
-        draw.ellipse([x, y, x + 35, y + 25], fill="#94a3b8")
-        draw.polygon([(x + 15, y + 20), (x + 10, y + 35), (x + 20, y + 35), (x + 15, y + 50)], fill="#facc15")
-    elif "lebat" in k or "sedang" in k:
-        draw.ellipse([x, y, x + 35, y + 25], fill="#64748b")
-        for i in range(3):
-            draw.line([(x + 10 + i * 8, y + 28), (x + 5 + i * 8, y + 40)], fill="#38bdf8", width=2)
-    elif "hujan" in k or "ringan" in k:
-        draw.ellipse([x, y, x + 35, y + 25], fill="#cbd5e1")
-        for i in range(2):
-            draw.line([(x + 12 + i * 10, y + 28), (x + 8 + i * 10, y + 38)], fill="#38bdf8", width=2)
-    elif "berawan" in k:
-        draw.ellipse([x + 5, y - 5, x + 25, y + 15], fill="#facc15")
-        draw.ellipse([x, y + 5, x + 35, y + 30], fill="#e2e8f0")
+# =========================================================================
+# 🎨 GENERATOR IKON CUACA & PARAMETER 3D VOLUMETRIK (SUPERSAMPLED PILLOW)
+# =========================================================================
+def _draw_3d_sun(draw, cx, cy, r, scale=3):
+    # Outer soft aura
+    for step in range(5, 0, -1):
+        alpha = int(28 * (6 - step))
+        rr = r + step * 5 * scale
+        draw.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=(253, 224, 71, alpha))
+
+    # 3D Sun rays (golden beveled triangles/pills)
+    import math
+    for i in range(12):
+        ang = math.radians(i * 30)
+        x1 = cx + math.cos(ang) * (r + 5 * scale)
+        y1 = cy + math.sin(ang) * (r + 5 * scale)
+        x2 = cx + math.cos(ang) * (r + 14 * scale)
+        y2 = cy + math.sin(ang) * (r + 14 * scale)
+        draw.line([(x1, y1), (x2, y2)], fill=(251, 191, 36, 235), width=max(2, 4 * scale))
+
+    # Base warm orange-amber sphere
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(245, 158, 11, 255))
+    # Mid golden sphere shifted top-left for 3D volume
+    r2 = int(r * 0.88)
+    off = int(r * 0.09)
+    draw.ellipse([cx - off - r2, cy - off - r2, cx - off + r2, cy - off + r2], fill=(251, 191, 36, 255))
+    # Bright yellow inner core
+    r3 = int(r * 0.68)
+    off2 = int(r * 0.16)
+    draw.ellipse([cx - off2 - r3, cy - off2 - r3, cx - off2 + r3, cy - off2 + r3], fill=(254, 240, 138, 255))
+    # Glossy specular highlight
+    rx, ry = int(r * 0.30), int(r * 0.18)
+    hx, hy = cx - int(r * 0.32), cy - int(r * 0.34)
+    draw.ellipse([hx - rx, hy - ry, hx + rx, hy + ry], fill=(255, 255, 255, 210))
+
+def _draw_3d_cloud(draw, x, y, w, h, dark=False, scale=3):
+    # Soft drop shadow underneath cloud
+    sh_off = 5 * scale
+    shadow_col = (15, 23, 42, 75)
+    draw.rounded_rectangle([x + 6 * scale, y + h * 0.45 + sh_off, x + w - 4 * scale, y + h + sh_off], radius=int(h * 0.32), fill=shadow_col)
+
+    if dark:
+        base_col = (71, 85, 105, 255)      # Slate-600
+        mid_col = (100, 116, 139, 255)    # Slate-500
+        top_col = (148, 163, 184, 255)    # Slate-400
+        rim_col = (203, 213, 225, 190)
     else:
-        draw.ellipse([x, y, x + 35, y + 35], fill="#facc15", outline="#f59e0b", width=2)
+        base_col = (186, 204, 224, 255)   # Cool 3D shadow underside
+        mid_col = (232, 242, 252, 255)    # Soft sky-white body
+        top_col = (255, 255, 255, 255)    # Bright white upper volume
+        rim_col = (255, 255, 255, 240)
 
-def gambar_ikon_suhu(draw, x, y):
-    draw.rounded_rectangle([x, y, x + 8, y + 30], radius=4, fill="#ef4444")
-    draw.ellipse([x - 4, y + 24, x + 12, y + 40], fill="#ef4444")
+    # Cloud puff geometry (left puff, center-high puff, right puff, base)
+    puffs = [
+        (x + w * 0.27, y + h * 0.56, w * 0.24),
+        (x + w * 0.52, y + h * 0.40, w * 0.30),
+        (x + w * 0.75, y + h * 0.58, w * 0.22),
+    ]
 
-def gambar_ikon_lembap(draw, x, y):
-    draw.polygon([(x + 10, y), (x, y + 25), (x + 20, y + 25)], fill="#0284c7")
-    draw.ellipse([x, y + 12, x + 20, y + 32], fill="#0284c7")
+    # Layer 1: Bottom 3D shaded silhouette
+    draw.rounded_rectangle([x + w * 0.06, y + h * 0.46, x + w * 0.94, y + h * 0.90], radius=int(h * 0.24), fill=base_col)
+    for px, py, pr in puffs:
+        draw.ellipse([px - pr, py - pr, px + pr, py + pr], fill=base_col)
 
-def gambar_ikon_angin(draw, x, y):
-    draw.line([(x, y + 10), (x + 25, y + 10)], fill="#0f172a", width=3)
-    draw.line([(x + 5, y + 20), (x + 20, y + 20)], fill="#0f172a", width=3)
+    # Layer 2: Mid volumetric body shifted slightly up-left
+    shift_y = 3 * scale
+    draw.rounded_rectangle([x + w * 0.07, y + h * 0.44 - shift_y, x + w * 0.93, y + h * 0.84 - shift_y], radius=int(h * 0.22), fill=mid_col)
+    for px, py, pr in puffs:
+        pr2 = pr * 0.94
+        draw.ellipse([px - pr2, py - shift_y - pr2, px + pr2, py - shift_y + pr2], fill=mid_col)
+
+    # Layer 3: Upper bright 3D highlight dome
+    shift_y2 = 6 * scale
+    for px, py, pr in puffs:
+        pr3 = pr * 0.80
+        draw.ellipse([px - pr3 - scale, py - shift_y2 - pr3, px + pr3 - scale, py - shift_y2 + pr3], fill=top_col)
+
+    # Glossy rim highlight on main top puff
+    cpx, cpy, cpr = puffs[1]
+    draw.ellipse([cpx - cpr * 0.45, cpy - cpr * 0.72, cpx + cpr * 0.20, cpy - cpr * 0.42], fill=rim_col)
+
+def _draw_3d_raindrop(draw, x, y, r, scale=3):
+    # Shadow
+    draw.polygon([(x + 2 * scale, y - r * 1.4 + 2 * scale), (x - r + 2 * scale, y + 2 * scale), (x + r + 2 * scale, y + 2 * scale)], fill=(15, 23, 42, 65))
+    draw.ellipse([x - r + 2 * scale, y - r * 0.7 + 2 * scale, x + r + 2 * scale, y + r * 1.2 + 2 * scale], fill=(15, 23, 42, 65))
+
+    # Deep blue outer teardrop
+    draw.polygon([(x, y - r * 1.45), (x - r, y), (x + r, y)], fill=(2, 132, 199, 255))
+    draw.ellipse([x - r, y - r * 0.75, x + r, y + r * 1.15], fill=(2, 132, 199, 255))
+
+    # Bright cyan inner 3D volume
+    r_in = r * 0.74
+    draw.polygon([(x - scale, y - r_in * 1.3), (x - r_in - scale, y), (x + r_in - scale, y)], fill=(56, 189, 248, 255))
+    draw.ellipse([x - r_in - scale, y - r_in * 0.65, x + r_in - scale, y + r_in * 1.05], fill=(56, 189, 248, 255))
+
+    # Specular white droplet gleam
+    draw.ellipse([x - r * 0.48, y - r * 0.15, x - r * 0.15, y + r * 0.35], fill=(255, 255, 255, 230))
+
+def _draw_3d_lightning(draw, x, y, w, h, scale=3):
+    pts = [
+        (x + w * 0.55, y),
+        (x + w * 0.12, y + h * 0.54),
+        (x + w * 0.48, y + h * 0.54),
+        (x + w * 0.30, y + h),
+        (x + w * 0.88, y + h * 0.40),
+        (x + w * 0.52, y + h * 0.40),
+    ]
+    # 3D extruded amber-orange shadow
+    pts_shadow = [(px + 3 * scale, py + 3 * scale) for px, py in pts]
+    draw.polygon(pts_shadow, fill=(180, 83, 9, 240))
+    # Main bright golden bolt
+    draw.polygon(pts, fill=(250, 204, 21, 255))
+    # Inner bright lemon highlight
+    pts_inner = [(px - 1 * scale, py - 1 * scale) for px, py in pts]
+    draw.polygon(pts_inner, fill=(254, 240, 138, 210))
+
+@st.cache_data
+def buat_ikon_cuaca_3d_bytes(kond_str, size=64):
+    """Merender ikon cuaca 3D beresolusi tinggi dengan supersampling 3x."""
+    scale = 3
+    S = size * scale
+    canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+
+    k = str(kond_str).lower()
+
+    if "petir" in k:
+        _draw_3d_cloud(draw, int(S * 0.08), int(S * 0.04), int(S * 0.84), int(S * 0.56), dark=True, scale=scale)
+        _draw_3d_lightning(draw, int(S * 0.34), int(S * 0.44), int(S * 0.34), int(S * 0.52), scale=scale)
+        _draw_3d_raindrop(draw, int(S * 0.24), int(S * 0.78), int(S * 0.065), scale=scale)
+        _draw_3d_raindrop(draw, int(S * 0.76), int(S * 0.78), int(S * 0.065), scale=scale)
+    elif "lebat" in k or "sedang" in k:
+        _draw_3d_cloud(draw, int(S * 0.08), int(S * 0.05), int(S * 0.84), int(S * 0.58), dark=True, scale=scale)
+        _draw_3d_raindrop(draw, int(S * 0.27), int(S * 0.78), int(S * 0.075), scale=scale)
+        _draw_3d_raindrop(draw, int(S * 0.50), int(S * 0.83), int(S * 0.075), scale=scale)
+        _draw_3d_raindrop(draw, int(S * 0.73), int(S * 0.78), int(S * 0.075), scale=scale)
+    elif "hujan" in k or "ringan" in k:
+        _draw_3d_sun(draw, int(S * 0.70), int(S * 0.26), int(S * 0.16), scale=scale)
+        _draw_3d_cloud(draw, int(S * 0.08), int(S * 0.12), int(S * 0.82), int(S * 0.56), dark=False, scale=scale)
+        _draw_3d_raindrop(draw, int(S * 0.36), int(S * 0.80), int(S * 0.072), scale=scale)
+        _draw_3d_raindrop(draw, int(S * 0.62), int(S * 0.80), int(S * 0.072), scale=scale)
+    elif "kabur" in k or "kabut" in k:
+        _draw_3d_cloud(draw, int(S * 0.10), int(S * 0.08), int(S * 0.80), int(S * 0.52), dark=False, scale=scale)
+        for row_i, y_bar in enumerate([0.68, 0.81]):
+            bar_w = int(S * (0.68 if row_i == 0 else 0.54))
+            bx = (S - bar_w) // 2
+            by = int(S * y_bar)
+            draw.rounded_rectangle([bx, by, bx + bar_w, by + int(S * 0.07)], radius=int(S * 0.035), fill=(148, 163, 184, 220))
+            draw.rounded_rectangle([bx, by - scale, bx + bar_w, by + int(S * 0.05)], radius=int(S * 0.03), fill=(226, 232, 240, 245))
+    elif "tebal" in k:
+        _draw_3d_cloud(draw, int(S * 0.18), int(S * 0.10), int(S * 0.74), int(S * 0.54), dark=True, scale=scale)
+        _draw_3d_cloud(draw, int(S * 0.06), int(S * 0.28), int(S * 0.82), int(S * 0.58), dark=False, scale=scale)
+    elif "cerah berawan" in k:
+        _draw_3d_sun(draw, int(S * 0.68), int(S * 0.30), int(S * 0.19), scale=scale)
+        _draw_3d_cloud(draw, int(S * 0.06), int(S * 0.24), int(S * 0.82), int(S * 0.60), dark=False, scale=scale)
+    elif "berawan" in k:
+        _draw_3d_cloud(draw, int(S * 0.22), int(S * 0.12), int(S * 0.70), int(S * 0.52), dark=False, scale=scale)
+        _draw_3d_cloud(draw, int(S * 0.06), int(S * 0.30), int(S * 0.82), int(S * 0.58), dark=False, scale=scale)
+    else:
+        # Cerah
+        _draw_3d_sun(draw, S // 2, S // 2, int(S * 0.25), scale=scale)
+
+    final_icon = canvas.resize((size, size), LANCZOS_RESAMPLE)
+    buf = io.BytesIO()
+    final_icon.save(buf, format="PNG")
+    return buf.getvalue()
+
+def tempel_ikon_cuaca_3d(target_rgba_img, x, y, kond_str, size=62):
+    icon_bytes = buat_ikon_cuaca_3d_bytes(kond_str, size=size)
+    icon_img = Image.open(io.BytesIO(icon_bytes)).convert("RGBA")
+    target_rgba_img.alpha_composite(icon_img, (int(x), int(y)))
+
+@st.cache_data
+def buat_ikon_param_3d_bytes(jenis, size=42):
+    """Merender ikon 3D untuk Suhu, Kelembapan, dan Angin."""
+    scale = 3
+    S = size * scale
+    canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+
+    if jenis == "suhu":
+        # Tabung termometer 3D
+        cx = S // 2
+        draw.rounded_rectangle([cx - 8 * scale, 6 * scale, cx + 8 * scale, S - 12 * scale], radius=8 * scale, fill=(226, 232, 240, 255), outline=(148, 163, 184, 255), width=2 * scale)
+        draw.ellipse([cx - 13 * scale, S - 26 * scale, cx + 13 * scale, S - 2 * scale], fill=(220, 38, 38, 255))
+        draw.rounded_rectangle([cx - 4 * scale, 14 * scale, cx + 4 * scale, S - 12 * scale], radius=4 * scale, fill=(239, 68, 68, 255))
+        draw.ellipse([cx - 10 * scale, S - 24 * scale, cx + 8 * scale, S - 6 * scale], fill=(248, 113, 113, 255))
+        draw.ellipse([cx - 6 * scale, S - 20 * scale, cx - 1 * scale, S - 15 * scale], fill=(255, 255, 255, 220))
+    elif jenis == "lembab":
+        _draw_3d_raindrop(draw, S // 2, int(S * 0.52), int(S * 0.32), scale=scale)
+    else:
+        # Angin 3D berlapis
+        for idx, (y_pos, x_end) in enumerate([(0.30, 0.88), (0.52, 0.94), (0.74, 0.76)]):
+            yy = int(S * y_pos)
+            xx2 = int(S * x_end)
+            xx1 = int(S * (0.10 if idx != 1 else 0.06))
+            draw.rounded_rectangle([xx1, yy + 2 * scale, xx2, yy + 7 * scale], radius=3 * scale, fill=(148, 163, 184, 200))
+            draw.rounded_rectangle([xx1, yy, xx2, yy + 5 * scale], radius=3 * scale, fill=(2, 132, 199, 255))
+
+    final_icon = canvas.resize((size, size), LANCZOS_RESAMPLE)
+    buf = io.BytesIO()
+    final_icon.save(buf, format="PNG")
+    return buf.getvalue()
+
+def tempel_ikon_param_3d(target_rgba_img, x, y, jenis, size=40):
+    icon_bytes = buat_ikon_param_3d_bytes(jenis, size=size)
+    icon_img = Image.open(io.BytesIO(icon_bytes)).convert("RGBA")
+    target_rgba_img.alpha_composite(icon_img, (int(x), int(y)))
 
 def tampilkan_preview_pdf(pdf_bytes, height=620):
     """Menampilkan preview PDF secara aman di berbagai versi Streamlit."""
@@ -203,18 +403,18 @@ def tampilkan_preview_pdf(pdf_bytes, height=620):
         st.markdown(pdf_display, unsafe_allow_html=True)
 
 # =========================================================================
-# 🖼️ GENERATOR INFOGRAFIS MEDSOS & FLYER
+# 🖼️ GENERATOR INFOGRAFIS MEDSOS & FLYER (DENGAN IKON 3D)
 # =========================================================================
 @st.cache_data
 def buat_infografis_medsos(
     tgl_str, c_pagi, c_siang, c_malam, c_dini, suhu, lembab, angin, pd,
     judul_header="PRAKIRAAN CUACA PROVINSI GORONTALO",
     sub_wilayah="",
-    bg_default="bg_cuaca_harian.png",
+    bg_candidates=BG_CANDIDATES_HARIAN,
     custom_bg_bytes=None
 ):
     img_w, img_h = 1080, 1080
-    base_image = muat_background(bg_default, img_w, img_h, custom_bg_bytes=custom_bg_bytes)
+    base_image = muat_background(bg_candidates, img_w, img_h, custom_bg_bytes=custom_bg_bytes)
     overlay = Image.new("RGBA", (img_w, img_h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
 
@@ -251,34 +451,36 @@ def buat_infografis_medsos(
     for label_waktu, kond_str in waktu_data:
         draw.rounded_rectangle([50, row_curr_y, 210, row_curr_y + 115], radius=15, fill="#0284c7")
         draw.text((130, row_curr_y + 57), label_waktu, font=font_time_pill, fill="#ffffff", anchor="mm")
-        draw.rounded_rectangle([225, row_curr_y, 540, row_curr_y + 115], radius=15, fill=(255, 255, 255, 240), outline="#cbd5e1", width=2)
-        draw.ellipse([240, row_curr_y + 25, 305, row_curr_y + 90], fill="#e0f2fe", outline="#38bdf8", width=2)
+        draw.rounded_rectangle([225, row_curr_y, 540, row_curr_y + 115], radius=15, fill=(255, 255, 255, 242), outline="#cbd5e1", width=2)
+        draw.ellipse([236, row_curr_y + 21, 310, row_curr_y + 95], fill="#e0f2fe", outline="#38bdf8", width=2)
 
-        gambar_ikon_cuaca(draw, 250, row_curr_y + 35, kond_str)
+        # Tempel Ikon Cuaca 3D
+        tempel_ikon_cuaca_3d(overlay, 241, row_curr_y + 26, kond_str, size=64)
+
         wrapped_kond = textwrap.wrap(kond_str, width=14)
         txt_y = row_curr_y + (57 - (len(wrapped_kond) - 1) * 12)
         for line in wrapped_kond:
-            draw.text((320, txt_y), line, font=font_cond_txt, fill="#0f172a")
+            draw.text((322, txt_y), line, font=font_cond_txt, fill="#0f172a")
             txt_y += 24
         row_curr_y += 135
 
-    draw.rounded_rectangle([560, card_y + 10, 1030, card_y + 175], radius=15, fill=(255, 255, 255, 240), outline="#0284c7", width=2)
-    gambar_ikon_suhu(draw, 585, card_y + 28)
-    draw.text((625, card_y + 30), "SUHU UDARA", font=font_param_lbl, fill="#0284c7")
-    draw.text((625, card_y + 80), suhu, font=font_param_val, fill="#0f172a")
+    draw.rounded_rectangle([560, card_y + 10, 1030, card_y + 175], radius=15, fill=(255, 255, 255, 242), outline="#0284c7", width=2)
+    tempel_ikon_param_3d(overlay, 580, card_y + 20, "suhu", size=40)
+    draw.text((628, card_y + 30), "SUHU UDARA", font=font_param_lbl, fill="#0284c7")
+    draw.text((628, card_y + 80), suhu, font=font_param_val, fill="#0f172a")
 
-    draw.rounded_rectangle([560, card_y + 190, 1030, card_y + 355], radius=15, fill=(255, 255, 255, 240), outline="#0284c7", width=2)
-    gambar_ikon_lembap(draw, 585, card_y + 208)
-    draw.text((625, card_y + 210), "KELEMBABAN UDARA", font=font_param_lbl, fill="#0284c7")
-    draw.text((625, card_y + 260), lembab, font=font_param_val, fill="#0f172a")
+    draw.rounded_rectangle([560, card_y + 190, 1030, card_y + 355], radius=15, fill=(255, 255, 255, 242), outline="#0284c7", width=2)
+    tempel_ikon_param_3d(overlay, 580, card_y + 200, "lembab", size=40)
+    draw.text((628, card_y + 210), "KELEMBABAN UDARA", font=font_param_lbl, fill="#0284c7")
+    draw.text((628, card_y + 260), lembab, font=font_param_val, fill="#0f172a")
 
-    draw.rounded_rectangle([560, card_y + 370, 1030, card_y + 535], radius=15, fill=(255, 255, 255, 240), outline="#0284c7", width=2)
-    gambar_ikon_angin(draw, 585, card_y + 388)
-    draw.text((625, card_y + 390), "ARAH & KECEPATAN ANGIN", font=font_param_lbl, fill="#0284c7")
+    draw.rounded_rectangle([560, card_y + 370, 1030, card_y + 535], radius=15, fill=(255, 255, 255, 242), outline="#0284c7", width=2)
+    tempel_ikon_param_3d(overlay, 580, card_y + 380, "angin", size=40)
+    draw.text((628, card_y + 390), "ARAH & KECEPATAN ANGIN", font=font_param_lbl, fill="#0284c7")
     wrapped_angin = textwrap.wrap(angin, width=22)
     ang_y = card_y + 435
     for a_line in wrapped_angin:
-        draw.text((625, ang_y), a_line, font=font_param_val, fill="#0f172a")
+        draw.text((628, ang_y), a_line, font=font_param_val, fill="#0f172a")
         ang_y += 30
 
     pd_y1 = card_y + 560
@@ -287,7 +489,7 @@ def buat_infografis_medsos(
     draw.text((165, (pd_y1 + pd_y2) // 2), "PERINGATAN DINI", font=font_pd_lbl, fill="#ffffff", anchor="mm")
 
     pd_text_clean = pd.strip().upper() if pd else "NIHIL"
-    bg_pd_fill = (254, 242, 242, 240) if pd_text_clean != "NIHIL" else (255, 255, 255, 240)
+    bg_pd_fill = (254, 242, 242, 242) if pd_text_clean != "NIHIL" else (255, 255, 255, 242)
     border_pd = "#ef4444" if pd_text_clean != "NIHIL" else "#cbd5e1"
     draw.rounded_rectangle([295, pd_y1, 1030, pd_y2], radius=15, fill=bg_pd_fill, outline=border_pd, width=2)
 
@@ -306,10 +508,10 @@ def buat_infografis_medsos(
 @st.cache_data
 def buat_infografis_tabel_peringatan(
     periode_str, list_waspada, list_siaga, list_awas, list_angin, forecaster,
-    custom_bg_bytes=None
+    bg_candidates=BG_CANDIDATES_3HARIAN
 ):
     img_w, img_h = 1080, 1080
-    base_image = muat_background("bg_cuaca_3harian.png", img_w, img_h, custom_bg_bytes=custom_bg_bytes)
+    base_image = muat_background(bg_candidates, img_w, img_h, custom_bg_bytes=None)
     overlay = Image.new("RGBA", (img_w, img_h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
 
@@ -405,12 +607,12 @@ def buat_infografis_tabel_peringatan(
 @st.cache_data
 def buat_infografis_cuaca_khusus_multi_page(
     judul_event, periode_str, lokasi_data_list, jam_update_str,
-    bg_default="bg_cuaca_khusus.png",
+    bg_candidates=BG_CANDIDATES_KHUSUS,
     custom_bg_bytes=None,
     header_kicker="PRAKIRAAN CUACA"
 ):
     img_w, img_h = 1080, 1080
-    base_image = muat_background(bg_default, img_w, img_h, custom_bg_bytes=custom_bg_bytes)
+    base_image = muat_background(bg_candidates, img_w, img_h, custom_bg_bytes=custom_bg_bytes)
     font_path_bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     font_path_reg = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
@@ -466,7 +668,7 @@ def buat_infografis_cuaca_khusus_multi_page(
             harian_list = loc["harian"]
             header_color = colors_header[loc_idx % len(colors_header)]
 
-            draw.rounded_rectangle([50, curr_y, 1030, curr_y + card_height], radius=12, fill=(255, 255, 255, 232), outline="#cbd5e1", width=2)
+            draw.rounded_rectangle([50, curr_y, 1030, curr_y + card_height], radius=12, fill=(255, 255, 255, 235), outline="#cbd5e1", width=2)
             draw.rounded_rectangle([50, curr_y, 1030, curr_y + 44], radius=10, fill=header_color)
             draw.ellipse([68, curr_y + 14, 82, curr_y + 28], fill="#ffffff", outline="#ffffff")
             draw.ellipse([72, curr_y + 18, 78, curr_y + 24], fill=header_color)
@@ -486,7 +688,8 @@ def buat_infografis_cuaca_khusus_multi_page(
                 ]
 
                 for w_label, w_val, x_pos in waktu_cols:
-                    gambar_ikon_cuaca(draw, x_pos, row_y + 14, w_val)
+                    # Tempel Ikon Cuaca 3D di setiap kolom waktu
+                    tempel_ikon_cuaca_3d(overlay, x_pos - 2, row_y + 11, w_val, size=48)
                     draw.text((x_pos + 52, row_y + 12), w_label, font=font_time_title, fill="#1e293b")
                     val_lines = textwrap.wrap(w_val, width=14)
                     v_y = row_y + 34
@@ -563,10 +766,6 @@ def terjemahkan_arah_angin(wd_code):
     return mapping.get(str(wd_code).upper().strip(), str(wd_code))
 
 def ekstrak_cuaca_bmkg_harian(api_json, target_date):
-    """
-    Mengubah respon JSON API BMKG Publik menjadi dictionary ringkas:
-    pagi, siang, malam, dini, suhu, lembab, angin untuk tanggal tertentu.
-    """
     if not api_json or "data" not in api_json or not api_json["data"]:
         return None
 
@@ -975,9 +1174,12 @@ def cetak_pdf_press_release(nomor_surat, judul_rilis, tgl_mulai, tgl_selesai, wi
     return pdf.output()
 
 # =========================================================================
-# REUSABLE UI RENDERER: HARIAN & ESOK HARI (API BMKG / MANUAL + UPLOAD BG)
+# REUSABLE UI RENDERER: HARIAN (UPLOAD BG OPSIONAL) & ESOK HARI (BG GITHUB)
 # =========================================================================
-def _render_tab_cuaca_harian_esok(mode_key, default_date, judul_section, sub_section, judul_flyer_default, bg_default_file):
+def _render_tab_cuaca_harian_esok(
+    mode_key, default_date, judul_section, sub_section,
+    judul_flyer_default, bg_candidates, allow_bg_upload=False
+):
     col_form, col_preview = st.columns([1.02, 0.98], gap="large")
 
     state_prefix = f"{mode_key}_data"
@@ -1046,15 +1248,26 @@ def _render_tab_cuaca_harian_esok(mode_key, default_date, judul_section, sub_sec
                             else:
                                 st.warning("Data API kosong untuk tanggal tersebut, silakan isi manual.")
 
-        bg_upload = st.file_uploader(
-            "🖼️ Upload Background Custom (Opsional - PNG/JPG 1080x1080)",
-            type=["png", "jpg", "jpeg"],
-            key=f"{mode_key}_bg_upload",
-            help="Unggah gambar background baru jika ada perubahan tema/event. Jika kosong, menggunakan background default."
-        )
-        custom_bg_bytes = bg_upload.getvalue() if bg_upload else None
-        if custom_bg_bytes:
-            st.success("✅ Menggunakan background custom hasil upload.")
+        # Upload Background hanya ditampilkan jika allow_bg_upload=True (Prakiraan Harian)
+        detected_bg = cari_file_background_github(bg_candidates)
+        custom_bg_bytes = None
+        if allow_bg_upload:
+            bg_upload = st.file_uploader(
+                "🖼️ Upload Background Custom (Opsional - PNG/JPG 1080x1080)",
+                type=["png", "jpg", "jpeg"],
+                key=f"{mode_key}_bg_upload",
+                help=f"Kosongkan untuk memakai background bawaan dari GitHub ({detected_bg or bg_candidates[0]})."
+            )
+            custom_bg_bytes = bg_upload.getvalue() if bg_upload else None
+            if custom_bg_bytes:
+                st.success("✅ Menggunakan background custom hasil upload manual.")
+            elif detected_bg:
+                st.caption(f"📂 Background GitHub aktif: `{os.path.basename(detected_bg)}`")
+        else:
+            if detected_bg:
+                st.caption(f"📂 Background otomatis dari GitHub: `{os.path.basename(detected_bg)}`")
+            else:
+                st.caption(f"ℹ️ Mencari file background di GitHub: `{bg_candidates[0]}`")
 
         judul_infografis = st.text_input(
             "🏷️ Judul Header Flyer:",
@@ -1108,7 +1321,7 @@ def _render_tab_cuaca_harian_esok(mode_key, default_date, judul_section, sub_sec
         suhu_val, lembab_val, angin_val, pd_val,
         judul_header=judul_infografis,
         sub_wilayah=sub_wilayah_txt,
-        bg_default=bg_default_file,
+        bg_candidates=bg_candidates,
         custom_bg_bytes=custom_bg_bytes
     )
 
@@ -1127,10 +1340,10 @@ def _render_tab_cuaca_harian_esok(mode_key, default_date, judul_section, sub_sec
         <div class="section-card">
             <div style="display:flex;justify-content:space-between;align-items:center;">
                 <div>
-                    <div class="section-title">🖼️ Preview Infografis & Dokumen</div>
-                    <div class="section-sub">Update otomatis mengikuti data API maupun edit manual.</div>
+                    <div class="section-title">🖼️ Preview Infografis 3D & Dokumen</div>
+                    <div class="section-sub">Ikon cuaca 3D otomatis mengikuti data API maupun edit manual.</div>
                 </div>
-                <span class="live-pill"><span class="live-dot"></span>Live Preview</span>
+                <span class="live-pill"><span class="live-dot"></span>Live 3D Preview</span>
             </div>
         </div>
         """, unsafe_allow_html=True)
@@ -1164,23 +1377,25 @@ def _render_tab_cuaca_harian_esok(mode_key, default_date, judul_section, sub_sec
 
 
 # =========================================================================
-# REUSABLE UI RENDERER: CUACA KHUSUS RESMI & CUACA EVENT TAHUNAN
+# REUSABLE UI RENDERER: CUACA KHUSUS (BG GITHUB) & EVENT TAHUNAN (UPLOAD BG)
 # =========================================================================
 def _render_tab_cuaca_khusus_atau_event(mode_prefix, is_event_tahunan=False):
     if is_event_tahunan:
         section_title = "🎉 Input Prakiraan Cuaca Event Tahunan"
-        section_sub = "Prakiraan khusus agenda/event tahunan Gorontalo (API BMKG / Manual + Background Event)."
+        section_sub = "Prakiraan khusus agenda/event tahunan Gorontalo (API BMKG / Manual + Upload Background Event)."
         default_judul = "Gorontalo Karnaval Karawo"
-        bg_default_name = "bg_cuaca_event.png"
+        bg_candidates = BG_CANDIDATES_EVENT
         header_kicker = "PRAKIRAAN CUACA EVENT"
         jenis_produk_pdf = "PRAKIRAAN CUACA EVENT TAHUNAN"
+        allow_bg_upload = True
     else:
         section_title = "🏛️ Input Prakiraan Cuaca Khusus Resmi"
-        section_sub = "Susun prakiraan cuaca resmi multi-lokasi hingga 7 hari (API BMKG / Manual + Custom Background)."
+        section_sub = "Prakiraan cuaca resmi multi-lokasi hingga 7 hari (API BMKG / Manual • Background otomatis dari GitHub)."
         default_judul = "Provinsi Gorontalo"
-        bg_default_name = "bg_cuaca_khusus.png"
+        bg_candidates = BG_CANDIDATES_KHUSUS
         header_kicker = "PRAKIRAAN CUACA KHUSUS"
         jenis_produk_pdf = "PRAKIRAAN CUACA KHUSUS"
+        allow_bg_upload = False
 
     loc_state_key = f"{mode_prefix}_locations"
     if loc_state_key not in st.session_state:
@@ -1230,15 +1445,26 @@ def _render_tab_cuaca_khusus_atau_event(mode_prefix, is_event_tahunan=False):
             key=f"{mode_prefix}_judul_event"
         )
 
-        bg_event_up = st.file_uploader(
-            "🖼️ Upload Background Event / Khusus (Opsional - PNG/JPG 1080x1080)",
-            type=["png", "jpg", "jpeg"],
-            key=f"{mode_prefix}_bg_upload",
-            help="Unggah desain background khusus event tahunan atau tema resmi."
-        )
-        custom_bg_bytes = bg_event_up.getvalue() if bg_event_up else None
-        if custom_bg_bytes:
-            st.success("✅ Background custom aktif untuk flyer ini.")
+        # Upload Background hanya aktif di Event Tahunan; Cuaca Khusus Resmi langsung dari GitHub
+        detected_bg = cari_file_background_github(bg_candidates)
+        custom_bg_bytes = None
+        if allow_bg_upload:
+            bg_event_up = st.file_uploader(
+                "🖼️ Upload Background Event Tahunan (Opsional - PNG/JPG 1080x1080)",
+                type=["png", "jpg", "jpeg"],
+                key=f"{mode_prefix}_bg_upload",
+                help="Unggah desain background khusus sesuai event tahunan yang sedang berlangsung."
+            )
+            custom_bg_bytes = bg_event_up.getvalue() if bg_event_up else None
+            if custom_bg_bytes:
+                st.success("✅ Background event custom aktif untuk flyer ini.")
+            elif detected_bg:
+                st.caption(f"📂 Background default GitHub: `{os.path.basename(detected_bg)}`")
+        else:
+            if detected_bg:
+                st.caption(f"📂 Background otomatis dari GitHub: `{os.path.basename(detected_bg)}`")
+            else:
+                st.caption(f"ℹ️ Mencari file background di GitHub: `{bg_candidates[0]}`")
 
         fc_ck = st.selectbox(
             "Prakirawan On Duty:",
@@ -1390,7 +1616,7 @@ def _render_tab_cuaca_khusus_atau_event(mode_prefix, is_event_tahunan=False):
     )
     imgs_ck = buat_infografis_cuaca_khusus_multi_page(
         nama_event, periode_ck, sample_loc_ck, jam_update_ck,
-        bg_default=bg_default_name,
+        bg_candidates=bg_candidates,
         custom_bg_bytes=custom_bg_bytes,
         header_kicker=header_kicker
     )
@@ -1400,10 +1626,10 @@ def _render_tab_cuaca_khusus_atau_event(mode_prefix, is_event_tahunan=False):
         <div class="section-card">
             <div style="display:flex;justify-content:space-between;align-items:center;">
                 <div>
-                    <div class="section-title">🖼️ Preview Flyer & Dokumen Resmi</div>
-                    <div class="section-sub">Flyer otomatis menyesuaikan background upload dan data lokasi.</div>
+                    <div class="section-title">🖼️ Preview Flyer 3D & Dokumen Resmi</div>
+                    <div class="section-sub">Ikon cuaca 3D dan background otomatis diperbarui.</div>
                 </div>
-                <span class="live-pill"><span class="live-dot"></span>Live Preview</span>
+                <span class="live-pill"><span class="live-dot"></span>Live 3D Preview</span>
             </div>
         </div>
         """, unsafe_allow_html=True)
@@ -1466,10 +1692,10 @@ except ImportError:
 
 
 # =========================================================================
-# MAIN RENDER FUNCTION METEOROLOGI PUBLIK
+# MAIN RENDER FUNCTION METEOROLOGI PUBLIK (TEMA KAIN KARAWO GORONTALO)
 # =========================================================================
 def apply_public_dashboard_css():
-    """UI shell khusus halaman Meteorologi Publik."""
+    """UI shell dengan header bertema Kain Karawo Gorontalo."""
     st.markdown(
         """
         <style>
@@ -1477,13 +1703,16 @@ def apply_public_dashboard_css():
             --bmkg-blue:#087fca;
             --bmkg-dark:#0b315d;
             --bmkg-cyan:#20a9e8;
+            --karawo-navy:#0c1f3f;
+            --karawo-gold:#f59e0b;
+            --karawo-crimson:#e11d48;
             --ink:#17233b;
             --muted:#64748b;
             --line:#dbe5f0;
             --surface:#ffffff;
             --soft:#f4f8fc;
             --green:#16a34a;
-            --shadow:0 8px 24px rgba(15, 58, 95,.08);
+            --shadow:0 10px 28px rgba(12, 31, 63, .16);
         }
 
         .block-container {
@@ -1492,43 +1721,94 @@ def apply_public_dashboard_css():
             max-width: 1600px !important;
         }
 
-        .public-hero {
-            position:relative;
-            overflow:hidden;
-            border:1px solid #d8e7f5;
-            border-radius:20px;
-            padding:20px 24px;
-            margin:0 0 14px 0;
-            background:
-                radial-gradient(circle at 90% 10%, rgba(32,169,232,.18), transparent 28%),
-                linear-gradient(135deg,#fafdff 0%,#eef7ff 58%,#e8f5ff 100%);
-            box-shadow:var(--shadow);
+        /* =========================================================
+           HERO HEADER TEMA KAIN KARAWO GORONTALO
+           ========================================================= */
+        .karawo-hero {
+            position: relative;
+            overflow: hidden;
+            border: 2px solid #d97706;
+            border-radius: 20px;
+            padding: 24px 28px;
+            margin: 0 0 16px 0;
+            background-color: #0b1e3b;
+            background-image:
+                /* Motif Sulam Geometris Kain Karawo (Belah Ketupat & Bintang Pixel) */
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none'%3E%3Cpath d='M0 0h80v80H0z'/%3E%3C!-- Tekstur Tenun --%3E%3Cpath d='M0 20h80M0 40h80M0 60h80M20 0v80M40 0v80M60 0v80' stroke='%23ffffff' stroke-opacity='0.04' stroke-width='1'/%3E%3C!-- Belah Ketupat Karawo Utama --%3E%3Cpolygon points='40,8 56,24 40,40 24,24' stroke='%23fbbf24' stroke-opacity='0.28' stroke-width='2'/%3E%3Cpolygon points='40,15 49,24 40,33 31,24' fill='%23f43f5e' fill-opacity='0.22'/%3E%3Crect x='37' y='21' width='6' height='6' fill='%23fde047' fill-opacity='0.45'/%3E%3C!-- Motif Samping Karawo --%3E%3Cpolygon points='40,44 52,56 40,68 28,56' stroke='%2338bdf8' stroke-opacity='0.26' stroke-width='2'/%3E%3Crect x='37' y='53' width='6' height='6' fill='%23ffffff' fill-opacity='0.30'/%3E%3C!-- Titik Pixel Sulaman --%3E%3Crect x='10' y='37' width='5' height='5' fill='%23fbbf24' fill-opacity='0.30'/%3E%3Crect x='65' y='37' width='5' height='5' fill='%23fbbf24' fill-opacity='0.30'/%3E%3C/g%3E%3C/svg%3E"),
+                linear-gradient(135deg, #091933 0%, #102e5a 55%, #192647 100%);
+            box-shadow: var(--shadow);
         }
-        .public-hero:after {
-            content:"";
-            position:absolute;
-            width:240px;height:240px;
-            right:-80px;bottom:-120px;
-            border-radius:50%;
-            background:rgba(8,127,202,.08);
+
+        /* Pita Tepi Atas & Bawah Khas Sulaman Karawo */
+        .karawo-hero::before,
+        .karawo-hero::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 7px;
+            background-image: repeating-linear-gradient(
+                90deg,
+                #f59e0b 0px, #f59e0b 14px,
+                #e11d48 14px, #e11d48 28px,
+                #38bdf8 28px, #38bdf8 42px,
+                #ffffff 42px, #ffffff 50px
+            );
         }
-        .public-hero-kicker {
-            font-size:11px;
-            font-weight:800;
-            letter-spacing:1.3px;
-            color:var(--bmkg-blue);
-            text-transform:uppercase;
+        .karawo-hero::before { top: 0; }
+        .karawo-hero::after { bottom: 0; }
+
+        .karawo-hero-inner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            position: relative;
+            z-index: 2;
         }
-        .public-hero-title {
-            color:var(--bmkg-dark);
-            font-size:31px;
-            line-height:1.05;
-            font-weight:900;
-            margin:5px 0 3px;
+        .karawo-hero-kicker {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 1.4px;
+            color: #fcd34d;
+            background: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(251, 191, 36, 0.35);
+            padding: 4px 12px;
+            border-radius: 999px;
+            text-transform: uppercase;
         }
-        .public-hero-sub {
-            color:#52627a;
-            font-size:14px;
+        .karawo-hero-title {
+            color: #ffffff;
+            font-size: 32px;
+            line-height: 1.1;
+            font-weight: 900;
+            margin: 8px 0 4px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+        }
+        .karawo-hero-sub {
+            color: #dbeafe;
+            font-size: 13.5px;
+            font-weight: 500;
+        }
+        .karawo-emblem-box {
+            flex-shrink: 0;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(251, 191, 36, 0.4);
+            border-radius: 16px;
+            padding: 10px 14px;
+            text-align: center;
+            backdrop-filter: blur(4px);
+        }
+        .karawo-emblem-lbl {
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            color: #fde68a;
+            margin-top: 4px;
+            text-transform: uppercase;
         }
 
         .section-card {
@@ -1543,7 +1823,7 @@ def apply_public_dashboard_css():
         }
         .section-card:before {
             content:"";position:absolute;left:0;top:0;width:5px;height:100%;
-            background:linear-gradient(180deg,#20a9e8,#f472b6);
+            background:linear-gradient(180deg,#f59e0b,#e11d48,#0284c7);
         }
         .section-title {
             display:flex;align-items:center;gap:9px;
@@ -1569,8 +1849,8 @@ def apply_public_dashboard_css():
 
         div[data-testid="stTabs"] > div:first-child {
             gap:5px;
-            background:linear-gradient(90deg,#e8f7ff,#fdf0f7);
-            border:1px solid #d5e3f1;
+            background:linear-gradient(90deg,#fffbeb,#eff8ff,#fff1f2);
+            border:1px solid #fcd34d;
             padding:5px;
             border-radius:14px;
             box-shadow:0 5px 16px rgba(15,58,95,.05);
@@ -1578,16 +1858,16 @@ def apply_public_dashboard_css():
         }
         div[data-testid="stTabs"] button {
             border-radius:10px !important;
-            color:#29405f !important;
+            color:#1e3a5f !important;
             font-weight:700 !important;
             min-height:40px;
             border:1px solid transparent !important;
         }
         div[data-testid="stTabs"] button[aria-selected="true"] {
-            color:#075da1 !important;
-            background:linear-gradient(135deg,#ffffff,#eff8ff) !important;
-            border-color:#a9d9f2 !important;
-            box-shadow:0 4px 12px rgba(8,127,202,.12);
+            color:#92400e !important;
+            background:linear-gradient(135deg,#ffffff,#fef3c7) !important;
+            border-color:#f59e0b !important;
+            box-shadow:0 4px 12px rgba(245,158,11,.18);
         }
 
         div[data-testid="stExpander"] {
@@ -1647,7 +1927,8 @@ def apply_public_dashboard_css():
         }
 
         @media (max-width: 900px) {
-            .public-hero-title {font-size:24px;}
+            .karawo-hero-title {font-size:24px;}
+            .karawo-emblem-box {display:none;}
             .block-container {padding-left:1rem !important;padding-right:1rem !important;}
         }
         </style>
@@ -1660,10 +1941,23 @@ def render():
     apply_public_dashboard_css()
 
     st.markdown("""
-    <div class="public-hero">
-        <div class="public-hero-kicker">BMKG DJALALUDDIN GORONTALO • PUBLIC WEATHER SERVICE</div>
-        <div class="public-hero-title">🌤️ Meteorologi Publik</div>
-        <div class="public-hero-sub">Layanan Informasi Cuaca Harian, Esok Hari, Cuaca Khusus Resmi & Event Tahunan • API BMKG + Manual + Custom Background</div>
+    <div class="karawo-hero">
+        <div class="karawo-hero-inner">
+            <div>
+                <div class="karawo-hero-kicker">❖ BMKG DJALALUDDIN GORONTALO • PUBLIC WEATHER SERVICE ❖</div>
+                <div class="karawo-hero-title">🌤️ Meteorologi Publik</div>
+                <div class="karawo-hero-sub">Layanan Informasi Cuaca Harian, Esok Hari, Cuaca Khusus Resmi & Event Tahunan • Bernuansa Kain Karawo Gorontalo</div>
+            </div>
+            <div class="karawo-emblem-box">
+                <svg width="56" height="56" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+                    <polygon points="32,4 60,32 32,60 4,32" fill="none" stroke="#fbbf24" stroke-width="3"/>
+                    <polygon points="32,12 52,32 32,52 12,32" fill="#e11d48" fill-opacity="0.85" stroke="#fde047" stroke-width="2"/>
+                    <polygon points="32,20 44,32 32,44 20,32" fill="#38bdf8" stroke="#ffffff" stroke-width="1.5"/>
+                    <rect x="29" y="29" width="6" height="6" fill="#fef08a"/>
+                </svg>
+                <div class="karawo-emblem-lbl">Motif Karawo</div>
+            </div>
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -1694,45 +1988,47 @@ def render():
     ])
 
     # ------------------------------------------------------------------
-    # TAB 1: PRAKIRAAN CUACA HARIAN (TODAY)
+    # TAB 1: PRAKIRAAN CUACA HARIAN (BG GITHUB + OPSI UPLOAD MANUAL)
     # ------------------------------------------------------------------
     with tab_harian:
         _render_tab_cuaca_harian_esok(
             mode_key="harian",
             default_date=datetime.date.today(),
             judul_section="☀️ Input Prakiraan Cuaca Harian",
-            sub_section="Tarik data otomatis dari API BMKG atau input manual, lengkap dengan upload background custom.",
+            sub_section="Tarik data otomatis dari API BMKG atau input manual • Background dari GitHub / Upload Custom.",
             judul_flyer_default="PRAKIRAAN CUACA HARIAN PROVINSI GORONTALO",
-            bg_default_file="bg_cuaca_harian.png"
+            bg_candidates=BG_CANDIDATES_HARIAN,
+            allow_bg_upload=True
         )
 
     # ------------------------------------------------------------------
-    # TAB 2: PRAKIRAAN CUACA ESOK HARI (TOMORROW)
+    # TAB 2: PRAKIRAAN CUACA ESOK HARI (BG OTOMATIS DARI GITHUB)
     # ------------------------------------------------------------------
     with tab_esok:
         _render_tab_cuaca_harian_esok(
             mode_key="esok",
             default_date=datetime.date.today() + datetime.timedelta(days=1),
             judul_section="🌤️ Input Prakiraan Cuaca Esok Hari",
-            sub_section="Prakiraan cuaca untuk hari esok (H+1) via API BMKG atau manual dengan background custom.",
+            sub_section="Prakiraan cuaca hari esok (H+1) via API BMKG atau manual • Background otomatis dari GitHub.",
             judul_flyer_default="PRAKIRAAN CUACA ESOK HARI PROVINSI GORONTALO",
-            bg_default_file="bg_cuaca_esok.png"
+            bg_candidates=BG_CANDIDATES_ESOK,
+            allow_bg_upload=False
         )
 
     # ------------------------------------------------------------------
-    # TAB 3: PRAKIRAAN CUACA KHUSUS RESMI
+    # TAB 3: PRAKIRAAN CUACA KHUSUS RESMI (BG OTOMATIS DARI GITHUB)
     # ------------------------------------------------------------------
     with tab_khusus:
         _render_tab_cuaca_khusus_atau_event(mode_prefix="ck_resmi", is_event_tahunan=False)
 
     # ------------------------------------------------------------------
-    # TAB 4: PRAKIRAAN CUACA EVENT TAHUNAN
+    # TAB 4: PRAKIRAAN CUACA EVENT TAHUNAN (BG GITHUB + UPLOAD MANUAL)
     # ------------------------------------------------------------------
     with tab_event:
         _render_tab_cuaca_khusus_atau_event(mode_prefix="ck_event", is_event_tahunan=True)
 
     # ------------------------------------------------------------------
-    # TAB 5: PROSPEK 3 HARIAN
+    # TAB 5: PROSPEK 3 HARIAN (BG OTOMATIS DARI GITHUB)
     # ------------------------------------------------------------------
     with tab_3h:
         LEVEL_3H = [
@@ -1755,21 +2051,24 @@ def render():
             st.markdown("""
             <div class="section-card">
                 <div class="section-title">📄 Input Prospek 3 Harian</div>
-                <div class="section-sub">Buat prospek cuaca 3 harian Provinsi Gorontalo dan susun level peringatan per hari.</div>
+                <div class="section-sub">Buat prospek cuaca 3 harian Provinsi Gorontalo • Background otomatis dari GitHub.</div>
             </div>
             """, unsafe_allow_html=True)
 
             reset_col1, reset_col2 = st.columns([4, 1])
+            with reset_col1:
+                detected_3h = cari_file_background_github(BG_CANDIDATES_3HARIAN)
+                if detected_3h:
+                    st.caption(f"📂 Background otomatis dari GitHub: `{os.path.basename(detected_3h)}`")
+                else:
+                    st.caption(f"ℹ️ Mencari file background di GitHub: `{BG_CANDIDATES_3HARIAN[0]}`")
             with reset_col2:
                 if st.button("🧹 Reset", key="reset_p3h_modern", use_container_width=True):
                     for k in ["p3h_entries", "p3h_signature", "preset_3h_complete",
                               "txt_narasi_3h_complete", "txt_pumum_3h_complete",
-                              "txt_himbauan_3h_complete", "bg_3h_upload"]:
+                              "txt_himbauan_3h_complete"]:
                         st.session_state.pop(k, None)
                     st.rerun()
-
-            bg_3h_up = st.file_uploader("🖼️ Upload Background Custom 3 Harian (Opsional)", type=["png", "jpg", "jpeg"], key="bg_3h_upload")
-            bg_3h_bytes = bg_3h_up.getvalue() if bg_3h_up else None
 
             tgl_mulai_3h = st.date_input(
                 "Tanggal Mulai Berlaku",
@@ -1935,7 +2234,7 @@ def render():
             [x for d in [1, 2, 3] for x in list_awas[d]],
             [x for d in [1, 2, 3] for x in list_angin[d]],
             fc_3h,
-            custom_bg_bytes=bg_3h_bytes
+            bg_candidates=BG_CANDIDATES_3HARIAN
         )
 
         pdf_3h_complete = bytes(cetak_pdf_3harian(
