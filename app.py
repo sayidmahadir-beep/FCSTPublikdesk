@@ -1,5 +1,5 @@
 import streamlit as st
-from modules.dashboard import render
+from dashboard import render
 
 st.set_page_config(
     page_title="Meteorologi Publik - BMKG Gorontalo",
