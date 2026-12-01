@@ -301,19 +301,19 @@ def _draw_3d_cloud(draw, x, y, w, h, dark=False, scale=3):
     cpx, cpy, cpr = puffs[1]
     draw.ellipse([cpx - cpr * 0.45, cpy - cpr * 0.72, cpx + cpr * 0.20, cpy - cpr * 0.42], fill=rim_col)
 
-def _draw_3d_raindrop(draw, x, y, r, scale=3):
+def _draw_3d_raindrop(draw, x, y, r, scale=3, outer_color=(2, 132, 199, 255), inner_color=(56, 189, 248, 255)):
     # Shadow
     draw.polygon([(x + 2 * scale, y - r * 1.4 + 2 * scale), (x - r + 2 * scale, y + 2 * scale), (x + r + 2 * scale, y + 2 * scale)], fill=(15, 23, 42, 65))
     draw.ellipse([x - r + 2 * scale, y - r * 0.7 + 2 * scale, x + r + 2 * scale, y + r * 1.2 + 2 * scale], fill=(15, 23, 42, 65))
 
     # Deep blue outer teardrop
-    draw.polygon([(x, y - r * 1.45), (x - r, y), (x + r, y)], fill=(2, 132, 199, 255))
-    draw.ellipse([x - r, y - r * 0.75, x + r, y + r * 1.15], fill=(2, 132, 199, 255))
+    draw.polygon([(x, y - r * 1.45), (x - r, y), (x + r, y)], fill=outer_color)
+    draw.ellipse([x - r, y - r * 0.75, x + r, y + r * 1.15], fill=outer_color)
 
     # Bright cyan inner 3D volume
     r_in = r * 0.74
-    draw.polygon([(x - scale, y - r_in * 1.3), (x - r_in - scale, y), (x + r_in - scale, y)], fill=(56, 189, 248, 255))
-    draw.ellipse([x - r_in - scale, y - r_in * 0.65, x + r_in - scale, y + r_in * 1.05], fill=(56, 189, 248, 255))
+    draw.polygon([(x - scale, y - r_in * 1.3), (x - r_in - scale, y), (x + r_in - scale, y)], fill=inner_color)
+    draw.ellipse([x - r_in - scale, y - r_in * 0.65, x + r_in - scale, y + r_in * 1.05], fill=inner_color)
 
     # Specular white droplet gleam
     draw.ellipse([x - r * 0.48, y - r * 0.15, x - r * 0.15, y + r * 0.35], fill=(255, 255, 255, 230))
@@ -404,12 +404,12 @@ def buat_ikon_param_3d_bytes(jenis, size=42):
         # Tabung termometer 3D
         cx = S // 2
         draw.rounded_rectangle([cx - 8 * scale, 6 * scale, cx + 8 * scale, S - 12 * scale], radius=8 * scale, fill=(226, 232, 240, 255), outline=(148, 163, 184, 255), width=2 * scale)
-        draw.ellipse([cx - 13 * scale, S - 26 * scale, cx + 13 * scale, S - 2 * scale], fill=(220, 38, 38, 255))
-        draw.rounded_rectangle([cx - 4 * scale, 14 * scale, cx + 4 * scale, S - 12 * scale], radius=4 * scale, fill=(239, 68, 68, 255))
-        draw.ellipse([cx - 10 * scale, S - 24 * scale, cx + 8 * scale, S - 6 * scale], fill=(248, 113, 113, 255))
+        draw.ellipse([cx - 13 * scale, S - 26 * scale, cx + 13 * scale, S - 2 * scale], fill=(124, 58, 237, 255))
+        draw.rounded_rectangle([cx - 4 * scale, 14 * scale, cx + 4 * scale, S - 12 * scale], radius=4 * scale, fill=(147, 51, 234, 255))
+        draw.ellipse([cx - 10 * scale, S - 24 * scale, cx + 8 * scale, S - 6 * scale], fill=(192, 132, 252, 255))
         draw.ellipse([cx - 6 * scale, S - 20 * scale, cx - 1 * scale, S - 15 * scale], fill=(255, 255, 255, 220))
     elif jenis == "lembab":
-        _draw_3d_raindrop(draw, S // 2, int(S * 0.52), int(S * 0.32), scale=scale)
+        _draw_3d_raindrop(draw, S // 2, int(S * 0.52), int(S * 0.32), scale=scale, outer_color=(109, 40, 217, 255), inner_color=(192, 132, 252, 255))
     else:
         # Angin 3D berlapis
         for idx, (y_pos, x_end) in enumerate([(0.30, 0.88), (0.52, 0.94), (0.74, 0.76)]):
@@ -417,7 +417,7 @@ def buat_ikon_param_3d_bytes(jenis, size=42):
             xx2 = int(S * x_end)
             xx1 = int(S * (0.10 if idx != 1 else 0.06))
             draw.rounded_rectangle([xx1, yy + 2 * scale, xx2, yy + 7 * scale], radius=3 * scale, fill=(148, 163, 184, 200))
-            draw.rounded_rectangle([xx1, yy, xx2, yy + 5 * scale], radius=3 * scale, fill=(2, 132, 199, 255))
+            draw.rounded_rectangle([xx1, yy, xx2, yy + 5 * scale], radius=3 * scale, fill=(147, 51, 234, 255))
 
     final_icon = canvas.resize((size, size), LANCZOS_RESAMPLE)
     buf = io.BytesIO()
@@ -495,18 +495,18 @@ def buat_infografis_medsos(
     pill_w = (t_right - t_left) + 40
     p_x1 = (img_w - pill_w) // 2
     p_x2 = p_x1 + pill_w
-    draw.rounded_rectangle([p_x1, start_y + pill_offset_y, p_x2, start_y + pill_offset_y + 38], radius=12, fill="#0369a1")
+    draw.rounded_rectangle([p_x1, start_y + pill_offset_y, p_x2, start_y + pill_offset_y + 38], radius=12, fill="#6D28D9")
     draw.text((img_w // 2, start_y + pill_offset_y + 19), f"BERLAKU: {tgl_str.upper()}", font=font_sub, fill="#ffffff", anchor="mm")
 
     card_y = start_y + pill_offset_y + 56
-    waktu_data = [("PAGI", c_pagi), ("SIANG", c_siang), ("MALAM", c_malam), ("DINI HARI", c_dini)]
+    waktu_data = [("DINI HARI", c_dini), ("PAGI", c_pagi), ("SIANG", c_siang), ("MALAM", c_malam)]
 
     row_curr_y = card_y + 10
     for label_waktu, kond_str in waktu_data:
-        draw.rounded_rectangle([50, row_curr_y, 210, row_curr_y + 115], radius=15, fill="#0284c7")
+        draw.rounded_rectangle([50, row_curr_y, 210, row_curr_y + 115], radius=15, fill="#6D28D9")
         draw.text((130, row_curr_y + 57), label_waktu, font=font_time_pill, fill="#ffffff", anchor="mm")
-        draw.rounded_rectangle([225, row_curr_y, 540, row_curr_y + 115], radius=15, fill=(255, 255, 255, 217), outline="#cbd5e1", width=2)
-        draw.ellipse([236, row_curr_y + 21, 310, row_curr_y + 95], fill="#e0f2fe", outline="#38bdf8", width=2)
+        draw.rounded_rectangle([225, row_curr_y, 540, row_curr_y + 115], radius=15, fill=(255, 255, 255, 242), outline="#D8B4FE", width=2)
+        draw.ellipse([236, row_curr_y + 21, 310, row_curr_y + 95], fill="#F3E8FF", outline="#C084FC", width=2)
 
         # Tempel Ikon Cuaca 3D
         tempel_ikon_cuaca_3d(overlay, 241, row_curr_y + 26, kond_str, size=64)
@@ -514,43 +514,43 @@ def buat_infografis_medsos(
         wrapped_kond = textwrap.wrap(kond_str, width=14)
         txt_y = row_curr_y + (57 - (len(wrapped_kond) - 1) * 12)
         for line in wrapped_kond:
-            draw.text((322, txt_y), line, font=font_cond_txt, fill="#0f172a")
+            draw.text((322, txt_y), line, font=font_cond_txt, fill="#24113F")
             txt_y += 24
         row_curr_y += 135
 
-    draw.rounded_rectangle([560, card_y + 10, 1030, card_y + 175], radius=15, fill=(255, 255, 255, 217), outline="#0284c7", width=2)
+    draw.rounded_rectangle([560, card_y + 10, 1030, card_y + 175], radius=15, fill=(255, 255, 255, 242), outline="#A855F7", width=2)
     tempel_ikon_param_3d(overlay, 580, card_y + 20, "suhu", size=40)
-    draw.text((628, card_y + 30), "SUHU UDARA", font=font_param_lbl, fill="#0284c7")
-    draw.text((628, card_y + 80), suhu, font=font_param_val, fill="#0f172a")
+    draw.text((628, card_y + 30), "SUHU UDARA", font=font_param_lbl, fill="#6D28D9")
+    draw.text((628, card_y + 80), suhu, font=font_param_val, fill="#24113F")
 
-    draw.rounded_rectangle([560, card_y + 190, 1030, card_y + 355], radius=15, fill=(255, 255, 255, 217), outline="#0284c7", width=2)
+    draw.rounded_rectangle([560, card_y + 190, 1030, card_y + 355], radius=15, fill=(255, 255, 255, 242), outline="#A855F7", width=2)
     tempel_ikon_param_3d(overlay, 580, card_y + 200, "lembab", size=40)
-    draw.text((628, card_y + 210), "KELEMBABAN UDARA", font=font_param_lbl, fill="#0284c7")
-    draw.text((628, card_y + 260), lembab, font=font_param_val, fill="#0f172a")
+    draw.text((628, card_y + 210), "KELEMBABAN UDARA", font=font_param_lbl, fill="#6D28D9")
+    draw.text((628, card_y + 260), lembab, font=font_param_val, fill="#24113F")
 
-    draw.rounded_rectangle([560, card_y + 370, 1030, card_y + 535], radius=15, fill=(255, 255, 255, 217), outline="#0284c7", width=2)
+    draw.rounded_rectangle([560, card_y + 370, 1030, card_y + 535], radius=15, fill=(255, 255, 255, 242), outline="#A855F7", width=2)
     tempel_ikon_param_3d(overlay, 580, card_y + 380, "angin", size=40)
-    draw.text((628, card_y + 390), "ARAH & KECEPATAN ANGIN", font=font_param_lbl, fill="#0284c7")
+    draw.text((628, card_y + 390), "ARAH & KECEPATAN ANGIN", font=font_param_lbl, fill="#6D28D9")
     wrapped_angin = textwrap.wrap(angin, width=22)
     ang_y = card_y + 435
     for a_line in wrapped_angin:
-        draw.text((628, ang_y), a_line, font=font_param_val, fill="#0f172a")
+        draw.text((628, ang_y), a_line, font=font_param_val, fill="#24113F")
         ang_y += 30
 
     pd_y1 = card_y + 560
     pd_y2 = pd_y1 + 75
-    draw.rounded_rectangle([50, pd_y1, 280, pd_y2], radius=15, fill="#0284c7")
+    draw.rounded_rectangle([50, pd_y1, 280, pd_y2], radius=15, fill="#6D28D9")
     draw.text((165, (pd_y1 + pd_y2) // 2), "PERINGATAN DINI", font=font_pd_lbl, fill="#ffffff", anchor="mm")
 
     pd_text_clean = pd.strip().upper() if pd else "NIHIL"
-    bg_pd_fill = (254, 242, 242, 242) if pd_text_clean != "NIHIL" else (255, 255, 255, 242)
-    border_pd = "#ef4444" if pd_text_clean != "NIHIL" else "#cbd5e1"
+    bg_pd_fill = (254, 242, 242, 245) if pd_text_clean != "NIHIL" else (240, 253, 244, 245)
+    border_pd = "#EF4444" if pd_text_clean != "NIHIL" else "#86EFAC"
     draw.rounded_rectangle([295, pd_y1, 1030, pd_y2], radius=15, fill=bg_pd_fill, outline=border_pd, width=2)
 
     wrapped_pd = textwrap.wrap(pd_text_clean, width=58)
     pd_draw_y = (pd_y1 + pd_y2) // 2 - ((len(wrapped_pd) - 1) * 10)
     for pd_l in wrapped_pd:
-        draw.text((320, pd_draw_y), pd_l, font=font_pd_val, fill="#b91c1c" if pd_text_clean != "NIHIL" else "#0f172a", anchor="lm")
+        draw.text((320, pd_draw_y), pd_l, font=font_pd_val, fill="#B91C1C" if pd_text_clean != "NIHIL" else "#166534", anchor="lm")
         pd_draw_y += 22
 
     final_image = Image.alpha_composite(base_image, overlay).convert("RGB")
