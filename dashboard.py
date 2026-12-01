@@ -1940,44 +1940,82 @@ def apply_public_dashboard_css():
             box-shadow:0 0 0 4px rgba(22,163,74,.10);
         }
 
-        /* Semua menu ditampilkan sekaligus; tanpa panah geser Next/Previous. */
+        /* MENU NAVIGASI BERBENTUK KARTU: 5 KOLOM PER BARIS */
         div[data-testid="stTabs"] [data-testid="stTabBar"] {
-            display:flex !important;
-            flex-wrap:wrap !important;
-            overflow:visible !important;
+            display:block !important;
             width:100% !important;
+            overflow:visible !important;
             white-space:normal !important;
+            height:auto !important;
+            border:1px solid #cfe3f2;
+            border-radius:18px;
+            padding:12px;
+            margin:0 0 18px 0;
+            background:linear-gradient(135deg,#f3f9ff 0%,#ffffff 52%,#f0faf4 100%);
+            box-shadow:0 8px 22px rgba(11,79,138,.08);
         }
         div[data-testid="stTabs"] [data-testid="stTabBar"] > div {
-            flex-wrap:wrap !important;
+            display:grid !important;
+            grid-template-columns:repeat(5,minmax(0,1fr)) !important;
+            gap:10px !important;
+            width:100% !important;
+            overflow:visible !important;
+            transform:none !important;
         }
         div[data-testid="stTabs"] [data-testid="stTabBarScrollButton"],
         div[data-testid="stTabs"] button[aria-label*="scroll" i] {
             display:none !important;
         }
-        div[data-testid="stTabs"] > div:first-child {
-            gap:5px;
-            background:linear-gradient(90deg,#eaf6ff,#ffffff,#eaf8ef);
-            border:1px solid #16a34a;
-            padding:5px;
-            border-radius:14px;
-            box-shadow:0 5px 16px rgba(15,58,95,.05);
-            flex-wrap: wrap;
-        }
-        div[data-testid="stTabs"] button {
-            border-radius:10px !important;
-            color:#1e3a5f !important;
-            font-weight:700 !important;
-            min-height:40px;
+        div[data-testid="stTabs"] button[role="tab"] {
+            display:flex !important;
+            align-items:center !important;
+            justify-content:center !important;
+            width:100% !important;
+            min-width:0 !important;
+            min-height:76px !important;
+            padding:12px 9px !important;
+            margin:0 !important;
+            border:1px solid #d5e5f1 !important;
+            border-radius:15px !important;
+            color:#17436a !important;
+            background:linear-gradient(145deg,#ffffff 0%,#edf6ff 100%) !important;
+            box-shadow:0 4px 12px rgba(11,79,138,.07);
+            font-size:13px !important;
+            font-weight:800 !important;
+            line-height:1.35 !important;
+            text-align:center !important;
             white-space:normal !important;
-            flex:0 1 auto !important;
-            border:1px solid transparent !important;
+            overflow-wrap:anywhere !important;
+            transition:all .18s ease;
         }
-        div[data-testid="stTabs"] button[aria-selected="true"] {
-            color:#075985 !important;
-            background:linear-gradient(135deg,#ffffff,#e8f7ee) !important;
+        div[data-testid="stTabs"] button[role="tab"]:hover {
             border-color:#16a34a !important;
-            box-shadow:0 4px 12px rgba(22,163,74,.14);
+            background:linear-gradient(145deg,#ffffff 0%,#e8f7ee 100%) !important;
+            box-shadow:0 7px 16px rgba(22,163,74,.13);
+            transform:translateY(-2px);
+        }
+        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+            color:#ffffff !important;
+            border:2px solid #16a34a !important;
+            background:linear-gradient(135deg,#087fca 0%,#0b4f8a 72%,#16a34a 100%) !important;
+            box-shadow:0 7px 18px rgba(8,127,202,.22);
+        }
+        @media (max-width: 900px) {
+            div[data-testid="stTabs"] [data-testid="stTabBar"] > div {
+                grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+            }
+        }
+        @media (max-width: 560px) {
+            div[data-testid="stTabs"] [data-testid="stTabBar"] { padding:8px; }
+            div[data-testid="stTabs"] [data-testid="stTabBar"] > div {
+                grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+                gap:7px !important;
+            }
+            div[data-testid="stTabs"] button[role="tab"] {
+                min-height:68px !important;
+                font-size:11px !important;
+                padding:9px 6px !important;
+            }
         }
 
         div[data-testid="stExpander"] {
