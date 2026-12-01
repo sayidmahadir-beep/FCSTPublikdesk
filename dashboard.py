@@ -709,7 +709,7 @@ def buat_infografis_cuaca_khusus_multi_page(
         draw = ImageDraw.Draw(overlay)
 
         start_y = 115
-        draw.text((50, start_y), header_kicker.upper(), font=font_title, fill="#38bdf8")
+        draw.text((50, start_y), header_kicker.upper(), font=font_title, fill="#16a34a")
         draw.text((50, start_y + 38), f"WILAYAH {judul_event.upper()}", font=font_title, fill="#ffffff")
 
         pill_text = f"BERLAKU TGL : {periode_str.upper()}"
@@ -758,7 +758,7 @@ def buat_infografis_cuaca_khusus_multi_page(
             curr_y += card_height + 20
 
         page_info = f"   (Halaman {page_num} dari {total_pages})" if total_pages > 1 else ""
-        draw.text((50, 940), f"Data update pukul {jam_update_str} WITA{page_info}", font=font_footer, fill="#38bdf8")
+        draw.text((50, 940), f"Data update pukul {jam_update_str} WITA{page_info}", font=font_footer, fill="#16a34a")
 
         final_image = Image.alpha_composite(base_image, overlay).convert("RGB")
         img_byte_arr = io.BytesIO()
@@ -1796,9 +1796,9 @@ def apply_public_dashboard_css():
             --bmkg-blue:#087fca;
             --bmkg-dark:#0b315d;
             --bmkg-cyan:#20a9e8;
-            --karawo-navy:#0c1f3f;
-            --karawo-gold:#f59e0b;
-            --karawo-crimson:#e11d48;
+            --karawo-navy:#0b4f8a;
+            --karawo-gold:#16a34a;
+            --karawo-crimson:#087fca;
             --ink:#17233b;
             --muted:#64748b;
             --line:#dbe5f0;
@@ -1820,15 +1820,15 @@ def apply_public_dashboard_css():
         .karawo-hero {
             position: relative;
             overflow: hidden;
-            border: 2px solid #d97706;
+            border: 2px solid #16a34a;
             border-radius: 20px;
             padding: 24px 28px;
             margin: 0 0 16px 0;
-            background-color: #0b1e3b;
+            background-color: #0b4f8a;
             background-image:
                 /* Motif Sulam Geometris Kain Karawo (Belah Ketupat & Bintang Pixel) */
-                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none'%3E%3Cpath d='M0 0h80v80H0z'/%3E%3C!-- Tekstur Tenun --%3E%3Cpath d='M0 20h80M0 40h80M0 60h80M20 0v80M40 0v80M60 0v80' stroke='%23ffffff' stroke-opacity='0.04' stroke-width='1'/%3E%3C!-- Belah Ketupat Karawo Utama --%3E%3Cpolygon points='40,8 56,24 40,40 24,24' stroke='%23fbbf24' stroke-opacity='0.28' stroke-width='2'/%3E%3Cpolygon points='40,15 49,24 40,33 31,24' fill='%23f43f5e' fill-opacity='0.22'/%3E%3Crect x='37' y='21' width='6' height='6' fill='%23fde047' fill-opacity='0.45'/%3E%3C!-- Motif Samping Karawo --%3E%3Cpolygon points='40,44 52,56 40,68 28,56' stroke='%2338bdf8' stroke-opacity='0.26' stroke-width='2'/%3E%3Crect x='37' y='53' width='6' height='6' fill='%23ffffff' fill-opacity='0.30'/%3E%3C!-- Titik Pixel Sulaman --%3E%3Crect x='10' y='37' width='5' height='5' fill='%23fbbf24' fill-opacity='0.30'/%3E%3Crect x='65' y='37' width='5' height='5' fill='%23fbbf24' fill-opacity='0.30'/%3E%3C/g%3E%3C/svg%3E"),
-                linear-gradient(135deg, #091933 0%, #102e5a 55%, #192647 100%);
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none'%3E%3Cpath d='M0 0h80v80H0z'/%3E%3C!-- Tekstur Tenun --%3E%3Cpath d='M0 20h80M0 40h80M0 60h80M20 0v80M40 0v80M60 0v80' stroke='%23ffffff' stroke-opacity='0.04' stroke-width='1'/%3E%3C!-- Belah Ketupat Karawo Utama --%3E%3Cpolygon points='40,8 56,24 40,40 24,24' stroke='%2316a34a' stroke-opacity='0.65' stroke-width='2'/%3E%3Cpolygon points='40,15 49,24 40,33 31,24' fill='%23087fca' fill-opacity='0.35'/%3E%3Crect x='37' y='21' width='6' height='6' fill='%23ffffff' fill-opacity='0.75'/%3E%3C!-- Motif Samping Karawo --%3E%3Cpolygon points='40,44 52,56 40,68 28,56' stroke='%23ffffff' stroke-opacity='0.65' stroke-width='2'/%3E%3Crect x='37' y='53' width='6' height='6' fill='%23ffffff' fill-opacity='0.30'/%3E%3C!-- Titik Pixel Sulaman --%3E%3Crect x='10' y='37' width='5' height='5' fill='%2316a34a' fill-opacity='0.55'/%3E%3Crect x='65' y='37' width='5' height='5' fill='%2316a34a' fill-opacity='0.55'/%3E%3C/g%3E%3C/svg%3E"),
+                linear-gradient(135deg, #087fca 0%, #0b4f8a 55%, #16a34a 100%);
             box-shadow: var(--shadow);
         }
 
@@ -1842,9 +1842,9 @@ def apply_public_dashboard_css():
             height: 7px;
             background-image: repeating-linear-gradient(
                 90deg,
-                #f59e0b 0px, #f59e0b 14px,
-                #e11d48 14px, #e11d48 28px,
-                #38bdf8 28px, #38bdf8 42px,
+                #087fca 0px, #087fca 14px,
+                #ffffff 14px, #ffffff 28px,
+                #16a34a 28px, #16a34a 42px,
                 #ffffff 42px, #ffffff 50px
             );
         }
@@ -1866,9 +1866,9 @@ def apply_public_dashboard_css():
             font-size: 11px;
             font-weight: 800;
             letter-spacing: 1.4px;
-            color: #fcd34d;
-            background: rgba(245, 158, 11, 0.14);
-            border: 1px solid rgba(251, 191, 36, 0.35);
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.55);
             padding: 4px 12px;
             border-radius: 999px;
             text-transform: uppercase;
@@ -1888,8 +1888,8 @@ def apply_public_dashboard_css():
         }
         .karawo-emblem-box {
             flex-shrink: 0;
-            background: rgba(255, 255, 255, 0.07);
-            border: 1px solid rgba(251, 191, 36, 0.4);
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.65);
             border-radius: 16px;
             padding: 10px 14px;
             text-align: center;
@@ -1899,7 +1899,7 @@ def apply_public_dashboard_css():
             font-size: 10px;
             font-weight: 800;
             letter-spacing: 1px;
-            color: #fde68a;
+            color: #ffffff;
             margin-top: 4px;
             text-transform: uppercase;
         }
@@ -1940,10 +1940,25 @@ def apply_public_dashboard_css():
             box-shadow:0 0 0 4px rgba(22,163,74,.10);
         }
 
+        /* Semua menu ditampilkan sekaligus; tanpa panah geser Next/Previous. */
+        div[data-testid="stTabs"] [data-testid="stTabBar"] {
+            display:flex !important;
+            flex-wrap:wrap !important;
+            overflow:visible !important;
+            width:100% !important;
+            white-space:normal !important;
+        }
+        div[data-testid="stTabs"] [data-testid="stTabBar"] > div {
+            flex-wrap:wrap !important;
+        }
+        div[data-testid="stTabs"] [data-testid="stTabBarScrollButton"],
+        div[data-testid="stTabs"] button[aria-label*="scroll" i] {
+            display:none !important;
+        }
         div[data-testid="stTabs"] > div:first-child {
             gap:5px;
-            background:linear-gradient(90deg,#fffbeb,#eff8ff,#fff1f2);
-            border:1px solid #fcd34d;
+            background:linear-gradient(90deg,#eaf6ff,#ffffff,#eaf8ef);
+            border:1px solid #16a34a;
             padding:5px;
             border-radius:14px;
             box-shadow:0 5px 16px rgba(15,58,95,.05);
@@ -1954,13 +1969,15 @@ def apply_public_dashboard_css():
             color:#1e3a5f !important;
             font-weight:700 !important;
             min-height:40px;
+            white-space:normal !important;
+            flex:0 1 auto !important;
             border:1px solid transparent !important;
         }
         div[data-testid="stTabs"] button[aria-selected="true"] {
-            color:#92400e !important;
-            background:linear-gradient(135deg,#ffffff,#fef3c7) !important;
-            border-color:#f59e0b !important;
-            box-shadow:0 4px 12px rgba(245,158,11,.18);
+            color:#075985 !important;
+            background:linear-gradient(135deg,#ffffff,#e8f7ee) !important;
+            border-color:#16a34a !important;
+            box-shadow:0 4px 12px rgba(22,163,74,.14);
         }
 
         div[data-testid="stExpander"] {
@@ -2043,10 +2060,10 @@ def render():
             </div>
             <div class="karawo-emblem-box">
                 <svg width="56" height="56" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-                    <polygon points="32,4 60,32 32,60 4,32" fill="none" stroke="#fbbf24" stroke-width="3"/>
-                    <polygon points="32,12 52,32 32,52 12,32" fill="#e11d48" fill-opacity="0.85" stroke="#fde047" stroke-width="2"/>
-                    <polygon points="32,20 44,32 32,44 20,32" fill="#38bdf8" stroke="#ffffff" stroke-width="1.5"/>
-                    <rect x="29" y="29" width="6" height="6" fill="#fef08a"/>
+                    <polygon points="32,4 60,32 32,60 4,32" fill="none" stroke="#16a34a" stroke-width="3"/>
+                    <polygon points="32,12 52,32 32,52 12,32" fill="#087fca" fill-opacity="0.85" stroke="#ffffff" stroke-width="2"/>
+                    <polygon points="32,20 44,32 32,44 20,32" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/>
+                    <rect x="29" y="29" width="6" height="6" fill="#ffffff"/>
                 </svg>
                 <div class="karawo-emblem-lbl">Motif Karawo</div>
             </div>
@@ -2057,11 +2074,14 @@ def render():
     # Jam real-time UTC dan WITA pada header (diperbarui setiap detik di browser).
     st.components.v1.html(
         """
-        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin:-6px 2px 14px;">
-          <span style="background:#0b315d;color:white;border:1px solid #38bdf8;border-radius:10px;padding:7px 12px;font-weight:700;">
+        <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin:-6px 2px 14px;">
+          <span style="background:#ffffff;color:#075985;border:1px solid #16a34a;border-radius:10px;padding:7px 12px;font-weight:700;">
+            📅 <span id="bmkg-wita-date">Memuat tanggal...</span>
+          </span>
+          <span style="background:#087fca;color:white;border:1px solid #ffffff;border-radius:10px;padding:7px 12px;font-weight:700;">
             UTC <span id="bmkg-utc-clock">--:--:--</span>
           </span>
-          <span style="background:#087fca;color:white;border:1px solid #fbbf24;border-radius:10px;padding:7px 12px;font-weight:700;">
+          <span style="background:#16a34a;color:white;border:1px solid #ffffff;border-radius:10px;padding:7px 12px;font-weight:700;">
             WITA <span id="bmkg-wita-clock">--:--:--</span>
           </span>
         </div>
@@ -2069,8 +2089,12 @@ def render():
         (function(){
           const utc=document.getElementById('bmkg-utc-clock');
           const wita=document.getElementById('bmkg-wita-clock');
+          const date=document.getElementById('bmkg-wita-date');
           function tick(){
             const now=new Date();
+            if(date) date.textContent=new Intl.DateTimeFormat('id-ID',{
+              timeZone:'Asia/Makassar',weekday:'long',day:'2-digit',month:'long',year:'numeric'
+            }).format(now);
             if(utc) utc.textContent=new Intl.DateTimeFormat('id-ID',{
               timeZone:'UTC',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false
             }).format(now);
