@@ -514,7 +514,7 @@ def fetch_bmkg_cap_rss():
     try:
         res = requests.get(URL_RSS_CAP_NOWCAST, timeout=10)
         if res.status_code == 200:
-            root = ET.fromstring(res.content)
+            root = ET.string(res.content)
             items = []
             for item in root.findall('./channel/item'):
                 title = item.find('title').text if item.find('title') is not None else "Tanpa Judul"
@@ -1448,9 +1448,9 @@ def _render_tab_cuaca_khusus_atau_event(mode_prefix, is_event_tahunan=False):
 # =========================================================================
 # MAIN RENDER FUNCTION METEOROLOGI PUBLIK
 # =========================================================================
-from .respon_cepat import render_respon_cepat
-from .analisa_lengkap import render_analisa_lengkap
-from .hotspot import render_hotspot
+from respon_cepat import render_respon_cepat
+from analisa_lengkap import render_analisa_lengkap
+from hotspot import render_hotspot
 
 def apply_public_dashboard_css():
     """UI shell khusus halaman Meteorologi Publik; tidak mengubah backend."""
